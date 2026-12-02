@@ -85,7 +85,7 @@ docker compose exec api npx prisma generate
 docker compose restart api payment-worker
 ```
 
-Execute o seed apenas uma vez no banco limpo. Ele pode acrescentar unidades quando repetido. A inicialização normal não apaga volumes nem recria dados.
+O seed cria um condomínio fictício de demonstração (2 blocos, 10 unidades, 8 moradores, eventos, comunicados, reservas, ocorrências, cobranças, vagas e fornecedores). Ele só grava num banco vazio: se já houver dados, avisa e não altera nada. A inicialização normal não apaga volumes nem recria dados.
 
 **5. Acesse a aplicação:**
 
@@ -94,6 +94,45 @@ Execute o seed apenas uma vez no banco limpo. Ele pode acrescentar unidades quan
 | Frontend (Painel Web) | http://localhost:5173 |
 | API Backend | http://localhost:3333 |
 | MySQL | localhost:3307 |
+
+### App mobile (Expo)
+
+O app dos moradores fica em `mobile/` (Expo SDK 58, React Native). Ele precisa da API rodando (passos acima) e de Node 22.
+
+```bash
+cd mobile
+npm ci
+```
+
+No celular, `localhost` é o próprio aparelho. Por isso, aponte o app para o **IP da rede local** do computador que roda a API (no Windows, veja com `ipconfig`; celular e computador precisam estar no mesmo Wi-Fi):
+
+```powershell
+# PowerShell
+$env:DOMUS_API_URL = "http://192.168.0.10:3333"   # troque pelo IP do seu computador
+npx expo start
+```
+
+```bash
+# bash
+DOMUS_API_URL=http://192.168.0.10:3333 npx expo start
+```
+
+Abra o QR code no **Expo Go** (Android) ou na câmera (iOS). No emulador Android, use `http://10.0.2.2:3333`. Sem `DOMUS_API_URL`, o app usa `http://localhost:3333`, que só funciona no simulador ou na web.
+
+Na tela de login, **Configurar servidor** permite trocar o endereço da API sem reconstruir o app. Para gerar o APK de instalação e preparar a apresentação, siga [docs/demo-local.md](docs/demo-local.md).
+
+**Notificações push:** o app registra o aparelho no login. Para o envio funcionar, o projeto precisa estar configurado na conta Expo (`projectId` e credenciais FCM do Android) e a API precisa de `PUSH_ENABLED=true` (veja o `.env.example`). Sem essa configuração o app funciona normalmente, só não recebe push. O passo a passo também está em [docs/demo-local.md](docs/demo-local.md).
+
+---
+
+## 📑 Documentação da entrega
+
+| Documento | Conteúdo |
+|---|---|
+| [docs/rastreabilidade-requisitos.md](docs/rastreabilidade-requisitos.md) | RF-001 a RF-020 (e os itens do Word que ficaram sem número): status, onde está no código e quais testes cobrem |
+| [docs/seguranca/checklist-mes5.md](docs/seguranca/checklist-mes5.md) | Checklist final de segurança do Mês 5, com evidências |
+| [docs/demo-local.md](docs/demo-local.md) | Ambiente da apresentação: API no computador, painel, APK no celular e push |
+| [api/docs/openapi.yaml](api/docs/openapi.yaml) | Contrato da API (Swagger em `/api/docs`) |
 
 ---
 
@@ -176,9 +215,14 @@ cd api && npm run check:security
 
 - **Áreas comuns (RF-014)** — `/common-areas`. `ADMIN` cria, edita, ativa/desativa e remove; o morador só vê as áreas ativas. Área com reserva pendente ou aprovada de hoje em diante não pode ser removida: desative-a.
 - **Reservas (RF-015)** — `/reservations`. O morador solicita (`PENDING`) e cancela as próprias; `ADMIN` e síndica aprovam ou rejeitam. Datas `YYYY-MM-DD` e horários `HH:mm` no fuso de Brasília. Não há reserva no passado nem duas aprovadas no mesmo horário da mesma área: a checagem trava a área no banco, então duas aprovações simultâneas não passam juntas (409).
-- **Ocorrências (RF-019)** — `/incidents`. O morador registra (a unidade vem do cadastro dele) e acompanha as próprias; `ADMIN`, funcionário e síndica mudam o status e respondem. Ocorrência encerrada (`CLOSED`) não muda mais. O aviso ao morador quando o status muda fica para o módulo de notificações.
+- **Ocorrências (RF-019)** — `/incidents`. O morador registra (a unidade vem do cadastro dele) e acompanha as próprias; `ADMIN`, funcionário e síndica mudam o status e respondem. Ocorrência encerrada (`CLOSED`) não muda mais. Quando a gestão responde, o morador recebe uma notificação push (se configurada).
 
 No painel web: **Áreas comuns**, **Reservas** e **Ocorrências** no menu lateral. No app mobile: **Reservas** e **Ocorrências** na Home do morador. Contrato completo no Swagger.
+
+## Fornecedores e notificações push (Mês 5)
+
+- **Fornecedores (RF-017)**: `/suppliers`. `ADMIN` e `FUNCIONARIO` cadastram, editam, desativam e removem; a síndica consulta em modo leitura. O morador vê apenas os fornecedores ativos no app (menu **Fornecedores** da Home), com atalhos para ligar e enviar e-mail.
+- **Notificações push**: `POST /notifications/push-token` registra o aparelho do usuário logado e `DELETE` remove o registro no logout. O morador recebe push quando um comunicado é publicado para todos ou para a unidade dele, quando a reserva é aprovada ou rejeitada e quando a ocorrência recebe resposta. O envio pelo Expo Push só acontece com `PUSH_ENABLED=true`. Ele ocorre depois de gravar no banco e nunca atrasa nem derruba a operação. Testes e CI não chamam o Expo.
 
 ## Pagamentos
 
@@ -232,7 +276,7 @@ O detalhe de cobrança permite baixa manual, cancelamento, conciliação, recupe
 
 Vencimentos são dias civis: uma dívida só vence após terminar seu dia em Brasília. Os indicadores em aberto incluem pendentes e vencidas. Os seletores financeiros da síndica não concedem gestão de cadastros.
 
-Web e mobile exibem comunicados, eventos, ocorrências e a caixa persistente de cobranças, reservas e votações. A gestão recebe pendências de reservas, atendimento e revisão financeira. A caixa usa chaves de deduplicação, leitura individual e captura transacional de snapshots; é consultada sem escritas e atualizada pelo worker independente `notification-worker` a cada minuto. A listagem mostra até 100 itens persistidos e a retenção é de 180 dias. Ela representa as situações observadas, não um histórico completo de todas as transições intermediárias. A operação de domínio continua sendo a fonte da verdade. Não há push com o aplicativo fechado.
+Web e mobile exibem comunicados, eventos, ocorrências e a caixa persistente de cobranças, reservas e votações. A gestão recebe pendências de reservas, atendimento e revisão financeira. A caixa usa chaves de deduplicação, leitura individual e captura transacional de snapshots; é consultada sem escritas e atualizada pelo worker independente `notification-worker` a cada minuto. A listagem mostra até 100 itens persistidos e a retenção é de 180 dias. Ela representa as situações observadas, não um histórico completo de todas as transições intermediárias. A operação de domínio continua sendo a fonte da verdade. Com o aplicativo fechado, o aviso chega pelas notificações push (veja "Fornecedores e notificações push").
 
 As migrações `20261121190000_multiple_payment_attempts` e `20261121200000_inbox_notifications` preservam dados existentes. Regenerar o Prisma Client e reiniciar API/worker após aplicá-las. Testes de integração devem usar exclusivamente uma base terminada em `_test`.
 
