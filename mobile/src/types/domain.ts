@@ -154,3 +154,15 @@ export interface Incident {
   author: { id: string; name: string };
   unit: Pick<Unit, 'id' | 'block' | 'number'> | null;
 }
+
+export interface Supplier {
+  id: string;
+  name: string;
+  category: string;
+  phone: string;
+  email: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

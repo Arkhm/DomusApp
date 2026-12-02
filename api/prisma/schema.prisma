@@ -328,6 +328,20 @@ model CommonArea {
   updatedAt    DateTime      @updatedAt
 }
 
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String
+  category  String
+  phone     String
+  email     String?
+  notes     String?  @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+}
+
 enum ReservationStatus {
   PENDING
   APPROVED

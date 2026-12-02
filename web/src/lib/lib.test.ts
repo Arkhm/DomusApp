@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { User } from '../types/user';
-import { hasPanelAccess } from './access';
+import { canManageSuppliers, hasPanelAccess } from './access';
 import { apiErrorMessage } from './apiError';
 
 const user = (role: User['role'], isSyndic = false) => ({ role, isSyndic }) as User;
@@ -12,6 +12,16 @@ describe('hasPanelAccess', () => {
         expect(hasPanelAccess(user('MORADOR', true))).toBe(true);
         expect(hasPanelAccess(user('MORADOR'))).toBe(false);
         expect(hasPanelAccess(null)).toBe(false);
+    });
+});
+
+describe('canManageSuppliers', () => {
+    it('libera apenas ADMIN e FUNCIONARIO; síndica e morador ficam em leitura', () => {
+        expect(canManageSuppliers(user('ADMIN'))).toBe(true);
+        expect(canManageSuppliers(user('FUNCIONARIO'))).toBe(true);
+        expect(canManageSuppliers(user('MORADOR', true))).toBe(false);
+        expect(canManageSuppliers(user('MORADOR'))).toBe(false);
+        expect(canManageSuppliers(null)).toBe(false);
     });
 });
 

@@ -22,6 +22,7 @@ export type RootStackParamList = {
   Votacoes: { sourceId?: string } | undefined;
   FaturaDetalhe: { invoiceId: string };
   VeiculosPets: undefined;
+  Fornecedores: undefined;
   Notificacoes: undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   /** Tela "Em breve" para módulos que ainda não têm implementação. */
