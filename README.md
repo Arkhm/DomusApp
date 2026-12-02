@@ -134,9 +134,9 @@ Somente administradores autenticados criam usuários, pelo endpoint `POST /users
 | Perfil | E-mail | Senha | Acessa o painel? |
 |---|---|---|---|
 | Administrador | `admin@domusapp.com` | `admin123` | ✅ acesso total |
-| Síndica (Maria, Bloco A 101) | `maria@email.com` | `123456` | ✅ leitura |
-| Funcionário (Carlos, porteiro) | `carlos@email.com` | `123456` | ✅ leitura |
-| Morador (João, Bloco B 202) | `joao@email.com` | `123456` | ❌ bloqueado (mobile) |
+| Síndica (Maria, Bloco A 101) | `maria.sindica@email.com` | `123456` | ✅ leitura |
+| Funcionário (Carlos, porteiro) | `carlos.portaria@domus.com` | `123456` | ✅ leitura |
+| Morador (João, Bloco B 101) | `joao.conselho@email.com` | `123456` | ❌ bloqueado (mobile) |
 
 ---
 

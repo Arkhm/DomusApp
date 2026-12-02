@@ -4,57 +4,52 @@ import { IncidentCategory, IncidentStatus, ParkingType, Prisma, ReservationStatu
 import type { CommonArea, Event, Notice, Unit, User } from '@prisma/client';
 import { prisma } from './lib/prisma';
 
+function fakeCpf(base9: string): string {
+    const digits = base9.split('').map(Number);
+    const calcDigit = (slice: number[], startWeight: number) => {
+        const rest = slice.reduce((sum, digit, index) => sum + digit * (startWeight - index), 0) % 11;
+        return rest < 2 ? 0 : 11 - rest;
+    };
+    const d1 = calcDigit(digits, 10);
+    const d2 = calcDigit([...digits, d1], 11);
+    return `${base9}${d1}${d2}`;
+}
+
 const unitsData = [
-    // Bloco A
+    // Bloco A (5 unidades)
     { type: 'APARTMENT', block: 'Bloco A', number: '101' },
     { type: 'APARTMENT', block: 'Bloco A', number: '102' },
     { type: 'APARTMENT', block: 'Bloco A', number: '201' },
     { type: 'APARTMENT', block: 'Bloco A', number: '202' },
     { type: 'APARTMENT', block: 'Bloco A', number: '301' },
-    { type: 'APARTMENT', block: 'Bloco A', number: '302' },
-    // Bloco B
+    // Bloco B (5 unidades)
     { type: 'APARTMENT', block: 'Bloco B', number: '101' },
     { type: 'APARTMENT', block: 'Bloco B', number: '102' },
     { type: 'APARTMENT', block: 'Bloco B', number: '201' },
     { type: 'APARTMENT', block: 'Bloco B', number: '202' },
-    // Casas (Quadras)
-    { type: 'HOUSE', block: 'Quadra 1', number: '01' },
-    { type: 'HOUSE', block: 'Quadra 1', number: '02' },
-    { type: 'HOUSE', block: 'Quadra 1', number: '03' },
-    { type: 'HOUSE', block: 'Quadra 2', number: '12' },
-    { type: 'HOUSE', block: 'Quadra 2', number: '15' },
-    { type: 'HOUSE', block: null, number: '88' }, // Casa sem bloco
+    { type: 'APARTMENT', block: 'Bloco B', number: '301' },
 ];
 
 const staffData = [
-    { name: 'Carlos Porteiro (Dia)', email: 'carlos.portaria@domus.com', cpf: '33333333331', phone: '(62) 98888-3331', role: 'FUNCIONARIO' },
-    { name: 'Roberto Porteiro (Noite)', email: 'roberto.portaria@domus.com', cpf: '33333333332', phone: '(62) 98888-3332', role: 'FUNCIONARIO' },
-    { name: 'Ana Zeladora', email: 'ana.zeladoria@domus.com', cpf: '33333333333', phone: '(62) 98888-3333', role: 'FUNCIONARIO' },
-    { name: 'Marcos Manutenção', email: 'marcos.manutencao@domus.com', cpf: '33333333334', phone: '(62) 98888-3334', role: 'FUNCIONARIO' },
+    { name: 'Carlos Porteiro (Dia)', email: 'carlos.portaria@domus.com', cpf: fakeCpf('140000001'), phone: '(62) 98888-3301', role: 'FUNCIONARIO' },
+    { name: 'Ana Zeladora', email: 'ana.zeladoria@domus.com', cpf: fakeCpf('140000002'), phone: '(62) 98888-3302', role: 'FUNCIONARIO' },
 ];
 
 const residentsData = [
-    // Síndica
-    { name: 'Maria Silva (Síndica)', email: 'maria.sindica@email.com', cpf: '11111111111', role: 'MORADOR', isSyndic: true, unitIndex: 0 },
-    // Conselho
-    { name: 'João Pereira (Conselho)', email: 'joao.conselho@email.com', cpf: '22222222222', role: 'MORADOR', isCouncilMember: true, unitIndex: 6 },
-    { name: 'Beatriz Souza (Conselho)', email: 'beatriz.conselho@email.com', cpf: '22222222223', role: 'MORADOR', isCouncilMember: true, unitIndex: 10 },
-    // Moradores Comuns
-    { name: 'Fernando Costa', email: 'fernando@email.com', cpf: '44444444441', role: 'MORADOR', unitIndex: 1 },
-    { name: 'Camila Rocha', email: 'camila@email.com', cpf: '44444444442', role: 'MORADOR', unitIndex: 1 }, // Divide apartamento com Fernando
-    { name: 'Ricardo Almeida', email: 'ricardo@email.com', cpf: '44444444443', role: 'MORADOR', unitIndex: 2 },
-    { name: 'Patrícia Lima', email: 'patricia@email.com', cpf: '44444444444', role: 'MORADOR', unitIndex: 3 },
-    { name: 'Eduardo Mendes', email: 'eduardo@email.com', cpf: '44444444445', role: 'MORADOR', unitIndex: 4 },
-    { name: 'Juliana Castro', email: 'juliana@email.com', cpf: '44444444446', role: 'MORADOR', unitIndex: 5 },
-    { name: 'Lucas Martins', email: 'lucas@email.com', cpf: '44444444447', role: 'MORADOR', unitIndex: 7 },
-    { name: 'Amanda Oliveira', email: 'amanda@email.com', cpf: '44444444448', role: 'MORADOR', unitIndex: 8 },
-    { name: 'Roberto Nunes', email: 'roberton@email.com', cpf: '44444444449', role: 'MORADOR', unitIndex: 11 },
-    { name: 'Vanessa Pires', email: 'vanessa@email.com', cpf: '44444444450', role: 'MORADOR', unitIndex: 12 },
-    { name: 'Thiago Guedes', email: 'thiago@email.com', cpf: '44444444451', role: 'MORADOR', unitIndex: 13 },
-    { name: 'Sandra Mello', email: 'sandra@email.com', cpf: '44444444452', role: 'MORADOR', unitIndex: 14 },
+    // Síndica (Bloco A · 101)
+    { name: 'Maria Silva (Síndica)', email: 'maria.sindica@email.com', cpf: fakeCpf('250000001'), phone: '(62) 99101-1001', role: 'MORADOR', isSyndic: true, unitIndex: 0 },
+    // Conselho (Bloco B · 101 e Bloco A · 102)
+    { name: 'João Pereira (Conselho)', email: 'joao.conselho@email.com', cpf: fakeCpf('250000002'), phone: '(62) 99102-1002', role: 'MORADOR', isCouncilMember: true, unitIndex: 5 },
+    { name: 'Beatriz Souza (Conselho)', email: 'beatriz.conselho@email.com', cpf: fakeCpf('250000003'), phone: '(62) 99103-1003', role: 'MORADOR', isCouncilMember: true, unitIndex: 1 },
+    // Moradores comuns
+    { name: 'Fernando Costa', email: 'fernando@email.com', cpf: fakeCpf('250000004'), phone: '(62) 99104-1004', role: 'MORADOR', unitIndex: 2 },
+    { name: 'Camila Rocha', email: 'camila@email.com', cpf: fakeCpf('250000005'), phone: '(62) 99105-1005', role: 'MORADOR', unitIndex: 3 },
+    { name: 'Ricardo Almeida', email: 'ricardo@email.com', cpf: fakeCpf('250000006'), phone: '(62) 99106-1006', role: 'MORADOR', unitIndex: 6 },
+    { name: 'Patrícia Lima', email: 'patricia@email.com', cpf: fakeCpf('250000007'), phone: '(62) 99107-1007', role: 'MORADOR', unitIndex: 7 },
+    { name: 'Eduardo Mendes', email: 'eduardo@email.com', cpf: fakeCpf('250000008'), phone: '(62) 99108-1008', role: 'MORADOR', unitIndex: 8 },
 ];
 
-async function seed() {
+export async function seed() {
     const now = new Date();
     const dayMs = 86_400_000;
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -70,10 +65,10 @@ async function seed() {
 
     console.log('Preparando dados fictícios de demonstração...');
     const result = await prisma.$transaction(async tx => {
-        // Verificar antes de qualquer escrita também evita duplicar unidades numa segunda execução.
+        // Verificar antes de qualquer escrita evita duplicar registros em execuções repetidas.
         const existing = await Promise.all([
             tx.user.count(), tx.unit.count(), tx.commonArea.count(), tx.parkingSpot.count(),
-            tx.paymentOperation.count(), tx.paymentWebhook.count(),
+            tx.supplier.count(), tx.paymentOperation.count(), tx.paymentWebhook.count(),
         ]);
         if (existing.some(count => count > 0)) return null;
 
@@ -82,7 +77,7 @@ async function seed() {
             units.push(await tx.unit.create({ data: { ...data, createdAt: at(-120), updatedAt: at(-120) } }));
         }
         const admin = await tx.user.create({ data: {
-            name: 'Administrador DomusApp', email: 'admin@domusapp.com', cpf: '00000000000',
+            name: 'Administrador DomusApp', email: 'admin@domusapp.com', cpf: fakeCpf('130000001'),
             phone: '(62) 99999-0000', password: adminPassword, role: 'ADMIN', status: 'ACTIVE',
             createdAt: at(-110), updatedAt: at(-110),
         } });
@@ -94,26 +89,25 @@ async function seed() {
         const residents: User[] = [];
         for (const resident of residentsData) {
             residents.push(await tx.user.create({ data: {
-                name: resident.name, email: resident.email, cpf: resident.cpf, role: resident.role,
-                password: defaultPassword, status: 'ACTIVE', isSyndic: resident.isSyndic || false,
-                isCouncilMember: resident.isCouncilMember || false, unitId: units[resident.unitIndex].id,
-                createdAt: at(-100), updatedAt: at(-100),
+                name: resident.name, email: resident.email, cpf: resident.cpf, phone: resident.phone,
+                role: resident.role, password: defaultPassword, status: 'ACTIVE',
+                isSyndic: resident.isSyndic || false, isCouncilMember: resident.isCouncilMember || false,
+                unitId: units[resident.unitIndex].id, createdAt: at(-100), updatedAt: at(-100),
             } }));
         }
         const syndic = residents[0];
-        const unitResidents = residents.filter((resident, index, list) =>
-            list.findIndex(other => other.unitId === resident.unitId) === index);
+        const joao = residents[1];
 
         const spots: Prisma.ParkingSpotCreateManyInput[] = units.map((unit, index) => ({
-            number: `M-${String(index + 1).padStart(2, '0')}`, unitId: unit.id,
-            type: index === 0 ? ParkingType.DISABLED : ParkingType.RESIDENT,
+            number: `M-${String(index + 1).padStart(2, '0')}`,
+            unitId: unit.id,
+            type: ParkingType.RESIDENT,
         }));
-        for (const [index, unitIndex] of [0, 1, 6, 10].entries()) {
-            spots.push({ number: `M-${17 + index}`, type: ParkingType.RESIDENT, unitId: units[unitIndex].id });
-        }
         spots.push(
-            { number: 'V-01', type: ParkingType.VISITOR }, { number: 'V-02', type: ParkingType.VISITOR },
-            { number: 'L-01', type: ParkingType.RESIDENT }, { number: 'PCD-02', type: ParkingType.DISABLED },
+            { number: 'V-01', type: ParkingType.VISITOR },
+            { number: 'V-02', type: ParkingType.VISITOR },
+            { number: 'PCD-01', type: ParkingType.DISABLED },
+            { number: 'PCD-02', type: ParkingType.DISABLED },
         );
         await tx.parkingSpot.createMany({ data: spots });
         for (const unit of units) {
@@ -121,55 +115,51 @@ async function seed() {
                 parkingSpots: await tx.parkingSpot.count({ where: { unitId: unit.id } }),
             } });
         }
-        await tx.vehicle.createMany({ data: unitResidents.slice(0, 12).map((resident, index) => ({
-            plate: `DOM${String(index).padStart(4, '0')}`, model: ['Fiat Argo', 'Honda Civic', 'Toyota Corolla', 'VW Polo'][index % 4],
-            color: ['Branco', 'Prata', 'Preto', 'Azul'][index % 4], unitId: resident.unitId!,
+
+        await tx.vehicle.createMany({ data: residents.slice(0, 6).map((resident, index) => ({
+            plate: `DOM${String(1001 + index)}`,
+            model: ['Fiat Argo', 'Honda Civic', 'Toyota Corolla', 'VW Polo', 'Hyundai HB20', 'Jeep Compass'][index],
+            color: ['Branco', 'Prata', 'Preto', 'Azul', 'Cinza', 'Vermelho'][index],
+            unitId: resident.unitId!,
         })) });
+
         await tx.pet.createMany({ data: [
-            { name: 'Luna', species: 'CACHORRO', size: 'PEQUENO' }, { name: 'Thor', species: 'CACHORRO', size: 'GRANDE' },
-            { name: 'Mel', species: 'GATO', size: 'PEQUENO' }, { name: 'Nina', species: 'CACHORRO', size: 'MEDIO' },
-            { name: 'Simba', species: 'GATO', size: 'PEQUENO' }, { name: 'Pipoca', species: 'PASSARO', size: 'PEQUENO' },
-            { name: 'Bob', species: 'CACHORRO', size: 'MEDIO' }, { name: 'Amora', species: 'OUTRO', size: 'PEQUENO' },
-        ].map((pet, index) => ({ ...pet, ownerId: residents[index].id })) });
+            { name: 'Luna', species: 'CACHORRO', size: 'PEQUENO', ownerId: residents[0].id },
+            { name: 'Thor', species: 'CACHORRO', size: 'GRANDE', ownerId: residents[1].id },
+            { name: 'Mel', species: 'GATO', size: 'PEQUENO', ownerId: residents[3].id },
+            { name: 'Pipoca', species: 'PASSARO', size: 'PEQUENO', ownerId: residents[4].id },
+        ] });
 
         const noticesData = [
             { title: 'Dedetização semestral', content: 'A dedetização das áreas comuns ocorrerá na próxima semana, a partir das 08h. Mantenham os pets nos apartamentos.', priority: 'URGENT' },
-            { title: 'Regras de descarte de lixo', content: 'Deposite os recicláveis nas lixeiras azuis e desmonte as caixas de papelão.' },
-            { title: 'Encontro dos moradores', content: 'Nosso próximo encontro acontecerá na churrasqueira. Cada unidade pode levar um prato para compartilhar.' },
-            { title: 'Manutenção da piscina', content: 'A piscina está temporariamente fechada para manutenção. Consulte a administração antes de utilizá-la.', priority: 'URGENT' },
-            { title: 'Assembleia geral ordinária', content: 'Consulte o evento da assembleia para a data, horário e local. A pauta inclui a prestação de contas.' },
-            { title: 'Vistoria do apartamento A-101', content: 'O responsável pela unidade deve combinar com a administração a vistoria preventiva.', targetUnitId: units[0].id },
-            { title: 'Vistoria da garagem B-101', content: 'A equipe irá verificar a impermeabilização da garagem vinculada à sua unidade.', targetUnitId: units[6].id },
-            { title: 'Atualização cadastral A-102', content: 'Confiram os veículos e pets cadastrados para a unidade.', targetUnitId: units[1].id },
-            { title: 'Planejamento da próxima reforma', content: 'Rascunho interno aguardando aprovação da administração.', status: 'DRAFT' },
+            { title: 'Manutenção da piscina', content: 'A piscina está temporariamente fechada para manutenção preventiva. Consulte a administração antes de utilizá-la.', priority: 'URGENT' },
+            { title: 'Regras de descarte de lixo', content: 'Deposite os recicláveis nas lixeiras azuis e desmonte as caixas de papelão antes do descarte.' },
+            { title: 'Assembleia geral ordinária', content: 'Consulte a programação da assembleia para data, horário e pauta completa de prestação de contas.' },
+            { title: 'Vistoria da garagem B-101', content: 'A equipe de manutenção irá conferir a impermeabilização da vaga vinculada à unidade B-101.', targetUnitId: joao.unitId! },
         ];
         const notices: Notice[] = [];
         for (const [index, data] of noticesData.entries()) {
-            const createdAt = at(-15 + index);
+            const createdAt = at(-10 + index);
             notices.push(await tx.notice.create({ data: {
-                ...data, targetType: data.targetUnitId ? 'UNIT' : 'ALL', status: data.status ?? 'PUBLISHED',
+                ...data, targetType: data.targetUnitId ? 'UNIT' : 'ALL', status: 'PUBLISHED',
                 priority: data.priority ?? 'NORMAL', authorId: index % 2 ? syndic.id : admin.id,
                 createdAt, updatedAt: createdAt,
             } }));
         }
 
         const eventsData: Prisma.EventCreateManyInput[] = [
-            { title: 'Assembleia geral ordinária', content: 'Prestação de contas e planejamento das melhorias.', eventDate: at(7, '19:30'), location: 'Salão de festas', category: 'ASSEMBLEIA', capacity: 60, authorId: admin.id },
-            { title: 'Encontro dos moradores', content: 'Encontro para integração dos moradores e famílias.', eventDate: at(10, '16:00'), location: 'Churrasqueira', category: 'CONFRATERNIZACAO', capacity: 30, authorId: syndic.id },
-            { title: 'Manutenção dos portões', content: 'Utilize o acesso de pedestres durante a manutenção.', eventDate: at(3, '09:00'), location: 'Entrada principal', category: 'MANUTENCAO', authorId: admin.id },
-            { title: 'Reunião do conselho', content: 'Reunião de acompanhamento das despesas do mês.', eventDate: at(5, '18:30'), location: 'Sala de reuniões', category: 'REUNIAO', capacity: 10, targetType: 'UNIT', targetUnitId: units[6].id, authorId: syndic.id },
-            { title: 'Vistoria da unidade A-102', content: 'A equipe de manutenção fará a vistoria previamente combinada.', eventDate: at(2, '10:00'), location: 'Apartamento A-102', category: 'MANUTENCAO', targetType: 'UNIT', targetUnitId: units[1].id, authorId: admin.id },
-            { title: 'Campanha solidária', content: 'Obrigado aos moradores que participaram da arrecadação.', eventDate: at(-12, '10:00'), location: 'Recepção', category: 'OUTRO', authorId: syndic.id },
-            { title: 'Cinema ao ar livre', content: 'Evento cancelado por indisponibilidade do equipamento.', eventDate: at(4, '19:00'), location: 'Quadra', category: 'CONFRATERNIZACAO', status: 'CANCELLED', authorId: admin.id },
-            { title: 'Feira de troca de livros', content: 'Programação em planejamento, ainda não publicada.', eventDate: at(20, '15:00'), location: 'Salão de festas', category: 'OUTRO', status: 'DRAFT', authorId: syndic.id },
+            { title: 'Manutenção dos portões', content: 'Utilize o acesso de pedestres durante os ajustes programados.', eventDate: at(3, '09:00'), location: 'Entrada principal', category: 'MANUTENCAO', authorId: admin.id },
+            { title: 'Assembleia geral ordinária', content: 'Prestação de contas e votação das melhorias do próximo semestre.', eventDate: at(7, '19:30'), location: 'Salão de festas', category: 'ASSEMBLEIA', capacity: 60, authorId: admin.id },
+            { title: 'Encontro dos moradores', content: 'Confraternização para integração das famílias do condomínio.', eventDate: at(12, '16:00'), location: 'Churrasqueira', category: 'CONFRATERNIZACAO', capacity: 30, authorId: syndic.id },
         ];
         const events: Event[] = [];
         for (const [index, data] of eventsData.entries()) {
-            const createdAt = at(index === 5 ? -20 : -5);
+            const createdAt = at(-6 + index);
             events.push(await tx.event.create({ data: { ...data, createdAt, updatedAt: createdAt } }));
         }
-        // Leituras apenas de conteúdo publicado e destinado a quem o leu.
-        for (const [noticeIndex, residentIndex] of [[0, 0], [1, 3], [5, 0], [7, 3]]) {
+
+        // Leituras apenas de conteúdo publicado e destinado a quem leu.
+        for (const [noticeIndex, residentIndex] of [[0, 0], [2, 3]]) {
             await tx.noticeRead.create({ data: {
                 noticeId: notices[noticeIndex].id, userId: residents[residentIndex].id, readAt: at(-1),
             } });
@@ -177,17 +167,13 @@ async function seed() {
                 type: 'NOTICE', sourceId: notices[noticeIndex].id, userId: residents[residentIndex].id, readAt: at(-1),
             } });
         }
-        await tx.notificationRead.createMany({ data: [
-            { type: 'EVENT', sourceId: events[0].id, userId: residents[0].id, readAt: at(-1) },
-            { type: 'EVENT', sourceId: events[4].id, userId: residents[3].id, readAt: at(-1) },
-        ] });
+        await tx.notificationRead.create({ data: {
+            type: 'EVENT', sourceId: events[1].id, userId: syndic.id, readAt: at(-1),
+        } });
 
         const votingsData = [
-            { title: 'Nova cor da fachada do condomínio', description: 'Escolha a cor da próxima pintura.', startDate: at(-2), endDate: at(7), options: ['Branco gelo', 'Cinza claro', 'Bege areia'], voters: unitResidents.filter(resident => resident.unitId !== units[1].id).slice(0, 4), authorId: admin.id },
-            { title: 'Reforma da academia', description: 'Qual melhoria deve receber prioridade?', startDate: at(-1), endDate: at(3), options: ['Novas esteiras e bicicletas', 'Expansão dos pesos livres e piso'], voters: [residents[3], residents[5]], authorId: syndic.id },
-            { title: 'Horário limite do salão de festas', description: 'Definição do horário de uso aos finais de semana.', startDate: at(-30), endDate: at(-7), options: ['Até 22h', 'Até 00h', 'Até 02h'], voters: unitResidents.slice(0, 8), authorId: admin.id },
-            { title: 'Troca da empresa de segurança', description: 'Avaliação da proposta de troca de prestador.', startDate: at(-60), endDate: at(-50), options: ['Aprovar troca', 'Manter atual', 'Abster'], voters: unitResidents.slice(0, 10), authorId: admin.id },
-            { title: 'Melhorias no espaço infantil', description: 'Votação agendada para avaliar as propostas de melhoria.', startDate: at(5), endDate: at(12), options: ['Renovar brinquedos', 'Instalar cobertura'], voters: [], authorId: syndic.id },
+            { title: 'Nova cor da fachada do condomínio', description: 'Escolha a cor da próxima pintura externa.', startDate: at(-2), endDate: at(7), options: ['Branco gelo', 'Cinza claro', 'Bege areia'], voters: [residents[0], residents[2], residents[3]], authorId: admin.id },
+            { title: 'Horário limite do salão de festas', description: 'Definição do horário de encerramento aos finais de semana.', startDate: at(-25), endDate: at(-5), options: ['Até 22h', 'Até 00h', 'Até 02h'], voters: residents.slice(0, 6), authorId: syndic.id },
         ];
         let totalVotes = 0;
         for (const data of votingsData) {
@@ -217,18 +203,12 @@ async function seed() {
         ]) areas.push(await tx.commonArea.create({ data: { ...data, createdAt: at(-100) } }));
 
         const reservations = [
-            { area: 0, resident: 0, day: 7, status: ReservationStatus.PENDING },
-            { area: 1, resident: 3, day: 3, status: ReservationStatus.PENDING },
-            { area: 2, resident: 5, day: 4, status: ReservationStatus.PENDING },
-            { area: 3, resident: 6, day: 6, status: ReservationStatus.PENDING },
-            { area: 0, resident: 7, day: 10, status: ReservationStatus.APPROVED },
-            { area: 1, resident: 0, day: 5, status: ReservationStatus.APPROVED },
-            { area: 2, resident: 9, day: -8, status: ReservationStatus.APPROVED },
-            { area: 3, resident: 3, day: -3, status: ReservationStatus.APPROVED },
-            { area: 0, resident: 10, day: 9, status: ReservationStatus.REJECTED },
-            { area: 1, resident: 11, day: -6, status: ReservationStatus.REJECTED },
-            { area: 2, resident: 12, day: 8, status: ReservationStatus.CANCELLED },
-            { area: 4, resident: 13, day: -10, status: ReservationStatus.CANCELLED },
+            { area: 0, resident: 1, day: 7, status: ReservationStatus.PENDING },
+            { area: 1, resident: 0, day: 8, status: ReservationStatus.PENDING },
+            { area: 0, resident: 3, day: 10, status: ReservationStatus.APPROVED },
+            { area: 1, resident: 4, day: -4, status: ReservationStatus.APPROVED },
+            { area: 2, resident: 5, day: -6, status: ReservationStatus.REJECTED },
+            { area: 3, resident: 6, day: 9, status: ReservationStatus.CANCELLED },
         ];
         await tx.reservation.createMany({ data: reservations.map(data => ({
             commonAreaId: areas[data.area].id, userId: residents[data.resident].id, date: civilDate(data.day),
@@ -237,67 +217,123 @@ async function seed() {
             createdAt: at(Math.min(data.day - 7, -2)), updatedAt: at(Math.min(data.day - 5, -1)),
         })) });
 
-        const incidentTitles = [
-            'Som alto após o horário permitido', 'Lâmpada queimada na garagem', 'Portão com fechamento irregular',
-            'Limpeza do corredor', 'Objeto encontrado na recepção', 'Ruído recorrente de obra',
-            'Interfone sem funcionamento', 'Iluminação do acesso lateral', 'Resíduos na área de convivência',
-            'Solicitação de orientação sobre mudança', 'Barulho na área comum', 'Vazamento na entrada do bloco',
+        const incidentsData = [
+            {
+                title: 'Iluminação fraca na garagem do Bloco B',
+                description: 'Duas luminárias próximas à vaga do Bloco B estão piscando à noite. Solicito verificação.',
+                category: IncidentCategory.MANUTENCAO,
+                status: IncidentStatus.OPEN,
+                resident: joao,
+                day: -1,
+                response: null,
+            },
+            {
+                title: 'Som alto após o horário permitido',
+                description: 'Relato de volume acima do combinado após as 22h no último fim de semana.',
+                category: IncidentCategory.BARULHO,
+                status: IncidentStatus.IN_PROGRESS,
+                resident: residents[3],
+                day: -4,
+                response: 'Recebemos a ocorrência e a portaria já registrou orientação à unidade.',
+            },
+            {
+                title: 'Limpeza do hall do Bloco A',
+                description: 'Necessário reforço na limpeza próximo ao elevador de serviço do Bloco A.',
+                category: IncidentCategory.LIMPEZA,
+                status: IncidentStatus.RESOLVED,
+                resident: residents[4],
+                day: -8,
+                response: 'Equipe de zeladoria realizou a limpeza e normalizou o acesso.',
+            },
         ];
-        const categories = [IncidentCategory.BARULHO, IncidentCategory.MANUTENCAO, IncidentCategory.SEGURANCA,
-            IncidentCategory.LIMPEZA, IncidentCategory.OUTRO];
-        const statuses = [IncidentStatus.OPEN, IncidentStatus.IN_PROGRESS, IncidentStatus.RESOLVED, IncidentStatus.CLOSED];
-        await tx.incident.createMany({ data: incidentTitles.map((title, index) => {
-            const status = statuses[Math.floor(index / 3)];
-            const resident = residents[index];
-            const createdAt = at(-20 + index);
-            const respondedAt = status === 'OPEN' ? null : at(-18 + index);
+        await tx.incident.createMany({ data: incidentsData.map(item => {
+            const createdAt = at(item.day);
+            const respondedAt = item.response ? at(item.day + 1) : null;
             return {
-                title, description: `Registro fictício: ${title.toLowerCase()}. Solicito acompanhamento da administração.`,
-                category: categories[index % categories.length], status, authorId: resident.id, unitId: resident.unitId,
-                response: status === 'OPEN' ? null : status === 'IN_PROGRESS'
-                    ? 'Recebemos a solicitação e a equipe responsável está acompanhando.'
-                    : status === 'RESOLVED' ? 'A equipe concluiu o atendimento solicitado.' : 'Atendimento concluído e ocorrência encerrada.',
-                createdAt, respondedAt, updatedAt: respondedAt ?? createdAt,
+                title: item.title, description: item.description, category: item.category,
+                status: item.status, authorId: item.resident.id, unitId: item.resident.unitId,
+                response: item.response, createdAt, respondedAt, updatedAt: respondedAt ?? createdAt,
             };
         }) });
 
-        const invoiceStatuses = ['PENDING', 'PENDING', 'PENDING', 'PENDING', 'PAID', 'PAID', 'PAID', 'PAID', 'OVERDUE', 'OVERDUE', 'OVERDUE', 'CANCELLED'];
-        for (const [index, status] of invoiceStatuses.entries()) {
-            const resident = unitResidents[index];
-            const dueDate = civilDate(status === 'PENDING' ? 5 + index : -5 - index * 3);
+        const suppliersData = [
+            // Domínios example.com são reservados para exemplos (RFC 2606): nenhum e-mail real.
+    { name: 'Luz & Força Serviços Elétricos', category: 'Elétrica', phone: '(62) 99123-4501', email: 'contato@luzeforca.example.com', notes: 'Atendimento emergencial 24h para quadros e bombas.', isActive: true },
+            { name: 'HidroMaster Encanamentos', category: 'Hidráulica', phone: '(62) 99234-5602', email: 'orcamentos@hidromaster.example.com', notes: 'Reparos de colunas, registros e caixas d’água.', isActive: true },
+            { name: 'Verde Vida Paisagismo', category: 'Jardinagem', phone: '(62) 99345-6703', email: 'atendimento@verdevida.example.com', notes: 'Poda semanal e manutenção dos canteiros.', isActive: true },
+            { name: 'BioShield Controle de Pragas', category: 'Dedetização', phone: '(62) 99456-7804', email: 'agenda@bioshield.example.com', notes: 'Dedetização semestral com laudo técnico.', isActive: true },
+            { name: 'ElevaTech Manutenção', category: 'Elevadores', phone: '(62) 99567-8905', email: null, notes: 'Contrato anterior encerrado; mantido apenas para consulta.', isActive: false },
+        ];
+        await tx.supplier.createMany({ data: suppliersData.map(supplier => ({
+            ...supplier, createdAt: at(-60), updatedAt: at(-60),
+        })) });
+
+        const invoicePlan = [
+            { resident: 0, status: 'PAID', day: -38, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 1, status: 'PAID', day: -35, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 2, status: 'PAID', day: -12, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 3, status: 'PAID', day: -8, amount: '450.00', type: 'MONTHLY_FEE' },
+            { resident: 1, status: 'PENDING', day: 6, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 4, status: 'PENDING', day: 8, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 5, status: 'PENDING', day: 12, amount: '120.00', type: 'EXTRAORDINARY' },
+            { resident: 6, status: 'OVERDUE', day: -10, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 7, status: 'OVERDUE', day: -6, amount: '420.00', type: 'MONTHLY_FEE' },
+            { resident: 2, status: 'OVERDUE', day: -3, amount: '150.00', type: 'EXTRAORDINARY' },
+        ];
+        for (const item of invoicePlan) {
+            const resident = residents[item.resident];
+            const dueDate = civilDate(item.day);
             const referenceMonth = new Date(Date.UTC(dueDate.getUTCFullYear(), dueDate.getUTCMonth(), 1));
-            const paidAt = status === 'PAID' ? new Date(dueDate.getTime() - 2 * dayMs) : null;
+            const paidAt = item.status === 'PAID' ? new Date(dueDate.getTime() - 2 * dayMs) : null;
             const createdAt = new Date(dueDate.getTime() - 10 * dayMs);
+            const decimalAmount = new Prisma.Decimal(item.amount);
             await tx.invoice.create({ data: {
-                description: `${index === 10 ? 'Taxa extraordinária' : 'Taxa condominial'} — demonstração ${referenceMonth.toISOString().slice(0, 7)}`,
-                amount: new Prisma.Decimal(index === 10 ? '120.00' : String(350 + index * 15)),
-                dueDate, referenceMonth, status, type: index === 10 ? 'EXTRAORDINARY' : 'MONTHLY_FEE',
+                description: `${item.type === 'EXTRAORDINARY' ? 'Taxa extraordinária' : 'Taxa condominial'} — demonstração ${referenceMonth.toISOString().slice(0, 7)}`,
+                amount: decimalAmount, dueDate, referenceMonth, status: item.status, type: item.type,
                 userId: resident.id, unitId: resident.unitId!, paymentSource: 'SEED', paidAt,
                 createdAt, updatedAt: paidAt ?? createdAt,
                 audits: { create: {
-                    actorId: admin.id, source: 'SYSTEM', action: 'SEED', reason: 'Dado fictício de demonstração, sem emissão no provedor.',
-                    fromStatus: 'PENDING', toStatus: status, amount: new Prisma.Decimal(index === 10 ? '120.00' : String(350 + index * 15)),
+                    actorId: admin.id, source: 'SYSTEM', action: 'SEED',
+                    reason: 'Dado fictício de demonstração, sem emissão no provedor.',
+                    fromStatus: 'PENDING', toStatus: item.status, amount: decimalAmount,
                     createdAt: paidAt ?? createdAt,
                 } },
             } });
         }
-        return { unidades: units.length, usuarios: 1 + staffData.length + residents.length, vagas: spots.length,
-            veiculos: 12, pets: 8, comunicados: notices.length, eventos: events.length, votacoes: votingsData.length,
-            votos: totalVotes, areasComuns: areas.length, reservas: reservations.length, ocorrencias: incidentTitles.length,
-            faturas: invoiceStatuses.length };
+
+        return {
+            unidades: units.length,
+            usuarios: 1 + staffData.length + residents.length,
+            vagas: spots.length,
+            veiculos: 6,
+            pets: 4,
+            comunicados: notices.length,
+            eventos: events.length,
+            votacoes: votingsData.length,
+            votos: totalVotes,
+            areasComuns: areas.length,
+            reservas: reservations.length,
+            ocorrencias: incidentsData.length,
+            fornecedores: suppliersData.length,
+            faturas: invoicePlan.length,
+        };
     }, { maxWait: 10_000, timeout: 60_000 });
 
     if (!result) {
         console.log('Banco já populado. Seed ignorado; nenhum registro foi alterado.');
-        return;
+        return null;
     }
     console.table(result);
     console.log('Seed concluído. Dados financeiros são fictícios e não emitem pagamentos.');
+    return result;
 }
 
-seed()
-    .catch(error => {
-        console.error('Erro ao executar seed:', error);
-        process.exitCode = 1;
-    })
-    .finally(async () => { await prisma.$disconnect(); });
+const isEntrypoint = process.argv[1]?.replace(/\\/g, '/').endsWith('/seed.ts') ?? false;
+if (isEntrypoint) {
+    seed()
+        .catch(error => {
+            console.error('Erro ao executar seed:', error);
+            process.exitCode = 1;
+        })
+        .finally(async () => { await prisma.$disconnect(); });
+}
