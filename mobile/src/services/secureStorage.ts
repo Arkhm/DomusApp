@@ -11,45 +11,50 @@ import * as SecureStore from 'expo-secure-store';
  */
 const isWeb = Platform.OS === 'web';
 
-function webStorage(): Storage | null {
-  if (typeof globalThis === 'undefined') return null;
-  const candidate = (globalThis as { localStorage?: Storage }).localStorage;
-  return candidate ?? null;
+function webStorage(): Storage {
+  const storage = globalThis.localStorage;
+  if (!storage) throw new Error('Armazenamento indisponível.');
+  return storage;
 }
 
+type StorageOptions = { strict?: boolean };
+
 export const secureStorage = {
-  async get(key: string): Promise<string | null> {
+  async get(key: string, { strict = false }: StorageOptions = {}): Promise<string | null> {
     try {
-      if (isWeb) return webStorage()?.getItem(key) ?? null;
+      if (isWeb) return webStorage().getItem(key);
       return await SecureStore.getItemAsync(key);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       // Storage indisponível (device bloqueado, modo privado no browser…):
       // tratamos como "sem sessão" em vez de derrubar o app.
       return null;
     }
   },
 
-  async set(key: string, value: string): Promise<void> {
+  async set(key: string, value: string, { strict = false }: StorageOptions = {}): Promise<void> {
     try {
       if (isWeb) {
-        webStorage()?.setItem(key, value);
+        webStorage().setItem(key, value);
         return;
       }
       await SecureStore.setItemAsync(key, value);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       // Silencioso de propósito: falhar em persistir não pode quebrar o login
       // da sessão corrente.
     }
   },
 
-  async remove(key: string): Promise<void> {
+  async remove(key: string, { strict = false }: StorageOptions = {}): Promise<void> {
     try {
       if (isWeb) {
-        webStorage()?.removeItem(key);
+        webStorage().removeItem(key);
         return;
       }
       await SecureStore.deleteItemAsync(key);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       // idem
     }
   },
@@ -59,4 +64,5 @@ export const STORAGE_KEYS = {
   token: 'domusapp.token',
   refreshToken: 'domusapp.refreshToken',
   user: 'domusapp.user',
+  apiUrl: 'domusapp.apiUrl',
 } as const;

@@ -8,7 +8,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
-import { onUnauthorized, toApiFailure, type ApiFailure } from '../services/api';
+import { apiUrlReady, onUnauthorized, toApiFailure, type ApiFailure } from '../services/api';
 import { secureStorage, STORAGE_KEYS } from '../services/secureStorage';
 import {
   fetchSessionProfile,
@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     let cancelled = false;
 
     async function restore(): Promise<void> {
+      await apiUrlReady;
       const [token, storedUser] = await Promise.all([
         secureStorage.get(STORAGE_KEYS.token),
         secureStorage.get(STORAGE_KEYS.user),
