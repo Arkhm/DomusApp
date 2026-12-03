@@ -15,6 +15,7 @@ import {
   login as loginRequest,
   logout as logoutRequest,
 } from '../services/authService';
+import { registerPushToken, unregisterPushToken } from '../services/pushService';
 import type { User } from '../types';
 
 interface AuthContextValue {
@@ -82,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
         if (!cancelled) {
           await secureStorage.set(STORAGE_KEYS.user, JSON.stringify(freshUser));
           setUser(freshUser);
+          void registerPushToken();
         }
       } catch (error) {
         const failure = toApiFailure(error, 'Falha ao restaurar a sessão.');
@@ -89,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
           await clearSession();
         } else if (!cancelled && (failure.kind === 'network' || failure.kind === 'server')) {
           setUser(cached);
+          void registerPushToken();
         }
       } finally {
         if (!cancelled) setIsRestoring(false);
@@ -127,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
       }
       await secureStorage.set(STORAGE_KEYS.user, JSON.stringify(profile));
       if (isMounted.current) setUser(profile);
+      void registerPushToken();
       return null;
     } catch (error) {
       return toApiFailure(error, 'Não foi possível entrar. Tente novamente.');
@@ -136,8 +140,16 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [clearSession]);
 
   const signOut = useCallback(async () => {
-    try { await logoutRequest(); }
-    finally { await clearSession(); }
+    try {
+      try {
+        await unregisterPushToken();
+      } catch {
+        // Remoção do token de push não pode impedir o logout.
+      }
+      await logoutRequest();
+    } finally {
+      await clearSession();
+    }
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(

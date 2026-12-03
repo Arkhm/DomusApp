@@ -2509,6 +2509,52 @@ paths:
           description: Não foi possível validar a sessão.
         '500':
           $ref: '#/components/responses/500'
+  /notifications/push-token:
+    post:
+      tags: [notifications]
+      summary: Registrar o dispositivo para notificações push
+      description: Reatribui o token do dispositivo à conta autenticada quando ela muda.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PushTokenInput'
+                - type: object
+                  required: [platform]
+                  properties:
+                    platform:
+                      type: string
+                      enum: [android, ios]
+      responses:
+        '204':
+          description: Dispositivo registrado.
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '500':
+          $ref: '#/components/responses/500'
+    delete:
+      tags: [notifications]
+      summary: Remover o dispositivo das notificações da conta
+      description: Remove o token apenas se ele pertencer à conta autenticada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenInput'
+      responses:
+        '204':
+          description: Operação concluída, inclusive se o token não pertence à conta ou já foi removido.
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '500':
+          $ref: '#/components/responses/500'
   /notifications/{type}/{id}/read:
     post:
       tags: [notifications]
@@ -3219,6 +3265,14 @@ components:
               type: string
               nullable: true
               description: Nome de quem votou; null se o usuário foi removido.
+    PushTokenInput:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 255
+          pattern: '^Expo(nent)?PushToken\[[^\]]+\]$'
     Notification:
       type: object
       required: [id, type, sourceId, title, description, createdAt, isRead]

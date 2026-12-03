@@ -35,12 +35,25 @@ model User {
   votings         Voting[] @relation("VotingAuthor")
   noticeReads     NoticeRead[]
   notificationReads NotificationRead[]
+  pushTokens      PushToken[]
   inboxNotifications InboxNotification[]
   votingVotes     VotingVote[]
   reservations    Reservation[]
   incidents       Incident[]   @relation("IncidentAuthor")
   pets            Pet[]
   invoices        Invoice[]
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  token     String   @unique @db.VarChar(255)
+  platform  String   @db.VarChar(10)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model NotificationRead {
