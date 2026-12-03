@@ -16,6 +16,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'DomusApp',
   slug: 'domusapp',
   scheme: 'domusapp',
+  plugins: [
+    ...(config.plugins ?? []),
+    // A demo na rede local usa HTTP. Para distribuição pública, use uma URL HTTPS.
+    ['expo-build-properties', {
+      android: { usesCleartextTraffic: process.env.DOMUS_API_URL?.startsWith('http://') ?? false },
+    }],
+  ],
   extra: {
     ...config.extra,
     apiUrl: process.env.DOMUS_API_URL ?? DEFAULT_API_URL,

@@ -10,6 +10,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "br.com.domusapp",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
