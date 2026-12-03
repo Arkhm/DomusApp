@@ -42,7 +42,7 @@
 
 - Abra `http://IP:3333/api/status` no navegador do telefone para conferir a rede antes de testar o login. Use o IPv4 da interface conectada à mesma rede do telefone.
 - Se a rede de convidados separar os dispositivos ou se eles estiverem em sub-redes diferentes, ative o ponto de acesso do telefone, conecte o PC a ele e rode o script novamente.
-- Se o firewall bloquear a conexão, primeiro confira se a regra de entrada TCP do Docker Desktop está habilitada no perfil da rede atual. Se faltar uma regra, Juliano pode executar o comando abaixo em PowerShell **como administrador**. Ele limita a permissão à sub-rede local.
+- Se o firewall bloquear a conexão, primeiro confira se a regra de entrada TCP do Docker Desktop está habilitada no perfil da rede atual. Se faltar uma regra, execute o comando abaixo em PowerShell **como administrador**. Ele limita a permissão à sub-rede local.
 
   ```powershell
   New-NetFirewallRule -DisplayName 'DomusApp demo TCP 3333' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3333 -RemoteAddress LocalSubnet -Profile Private,Public
@@ -50,9 +50,9 @@
 
 ## Push no Android
 
-1. **Conta Expo de Juliano.** Em `mobile/`, rode `npx eas-cli login` e `npx eas-cli init`. Confira `expo.extra.eas.projectId` em `mobile/app.json`. Se o EAS pedir uma edição manual por detectar `app.config.ts`, adicione o ID a `mobile/app.json`. O arquivo TypeScript já preserva `config.extra`. Juliano deve versionar a configuração do ID do projeto. [Referência da CLI do EAS](https://docs.expo.dev/eas/cli/)
-2. **Conta Google de Juliano com acesso ao Firebase e ao Google Cloud.** Registre o app Android com o identificador de `expo.android.package`. Baixe o `google-services.json` do app para `mobile/` e configure `expo.android.googleServicesFile` em `mobile/app.json`. Gere a chave JSON de uma conta de serviço com permissão de administração da API de mensagens do Firebase. Guarde essa chave fora do repositório. [Credenciais FCM V1](https://docs.expo.dev/push-notifications/fcm-credentials/)
-3. **Conta Expo de Juliano.** Em `mobile/`, se ainda não houver `eas.json`, rode `npx eas-cli build:configure` e escolha Android para criar o perfil de produção. Rode `npx eas-cli credentials`. Escolha Android, o perfil de produção e a opção de conta de serviço do Google para notificações FCM V1. Envie a chave de serviço gerada no Google Cloud. [Credenciais FCM V1](https://docs.expo.dev/push-notifications/fcm-credentials/)
+1. **Conta Expo do projeto.** Em `mobile/`, rode `npx eas-cli login` e `npx eas-cli init`. Confira `expo.extra.eas.projectId` em `mobile/app.json`. Se o EAS pedir uma edição manual por detectar `app.config.ts`, adicione o ID a `mobile/app.json`. O arquivo TypeScript já preserva `config.extra`. Versione a configuração do ID do projeto. [Referência da CLI do EAS](https://docs.expo.dev/eas/cli/)
+2. **Conta Google do projeto com acesso ao Firebase e ao Google Cloud.** Registre o app Android com o identificador de `expo.android.package`. Baixe o `google-services.json` do app para `mobile/` e configure `expo.android.googleServicesFile` em `mobile/app.json`. Gere a chave JSON de uma conta de serviço com permissão de administração da API de mensagens do Firebase. Guarde essa chave fora do repositório. [Credenciais FCM V1](https://docs.expo.dev/push-notifications/fcm-credentials/)
+3. **Conta Expo do projeto.** Em `mobile/`, se ainda não houver `eas.json`, rode `npx eas-cli build:configure` e escolha Android para criar o perfil de produção. Rode `npx eas-cli credentials`. Escolha Android, o perfil de produção e a opção de conta de serviço do Google para notificações FCM V1. Envie a chave de serviço gerada no Google Cloud. [Credenciais FCM V1](https://docs.expo.dev/push-notifications/fcm-credentials/)
 4. Recompile o APK com a configuração do Firebase, instale em um aparelho e permita notificações. Só depois defina `PUSH_ENABLED=true` no `.env` da raiz e rode o script novamente. Preencha `EXPO_ACCESS_TOKEN` apenas se o projeto Expo exigir autenticação para enviar push. Teste em um aparelho com Google Play Services. [Configuração de push no Expo](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
 ## APK de demonstração
