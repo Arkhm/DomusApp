@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authController } from '../controllers/authController';
 import { authMiddleware } from '../middlewares/authMiddleware';
 import { forgotPasswordLimiter, loginLimiter, sessionLimiter } from '../middlewares/rateLimitMiddleware';
-import { validate } from '../middlewares/validate';
+import { validate, validateEmptyBody } from '../middlewares/validate';
 import { loginSchema, forgotPasswordSchema, resetPasswordSchema, refreshSchema } from '../schemas/authSchema';
 
 const router = Router();
@@ -13,7 +13,7 @@ const router = Router();
 router.post('/login', loginLimiter, validate(loginSchema), authController.login);
 // Logout é público de propósito: derrubar o cookie precisa funcionar mesmo com
 // token já expirado, senão a sessão morta ficaria presa no browser.
-router.post('/logout', authController.logout);
+router.post('/logout', validateEmptyBody, authController.logout);
 router.post('/refresh', sessionLimiter, validate(refreshSchema), authController.refresh);
 
 // RF-007 — recuperação de senha.
