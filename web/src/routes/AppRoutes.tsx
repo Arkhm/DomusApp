@@ -15,6 +15,7 @@ import UnitsList from '../pages/Units/UnitsList';
 import EventsList from '../pages/Events/EventsList';
 import VotingsList from '../pages/Votings/VotingsList';
 import CommonAreasList from '../pages/CommonAreas/CommonAreasList';
+import SuppliersList from '../pages/Suppliers/SuppliersList';
 import ReservationsList from '../pages/Reservations/ReservationsList';
 import IncidentsList from '../pages/Incidents/IncidentsList';
 import InvoicesList from '../pages/Invoices/InvoicesList';
@@ -56,6 +57,7 @@ export default function AppRoutes() {
                 <Route path="/eventos" element={<EventsList />} />
                 <Route path="/votacoes" element={<VotingsList />} />
                 <Route path="/areas-comuns" element={<CommonAreasList />} />
+                <Route path="/fornecedores" element={<SuppliersList />} />
                 <Route path="/reservas" element={<ReservationsList />} />
                 <Route path="/ocorrencias" element={<IncidentsList />} />
                 <Route path="/cobrancas" element={<InvoicesList />} />

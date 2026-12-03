@@ -17,6 +17,7 @@ import { VotingsScreen } from '../screens/VotingsScreen';
 import { InvoicesScreen } from '../screens/InvoicesScreen';
 import { InvoiceDetailScreen } from '../screens/InvoiceDetailScreen';
 import { VehiclesPetsScreen } from '../screens/VehiclesPetsScreen';
+import { SuppliersScreen } from '../screens/SuppliersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { useAuth } from '../contexts/AuthContext';
 import { colors, fontFamily, layout, spacing, typography } from '../theme';
@@ -122,6 +123,7 @@ export function AppNavigator(): React.JSX.Element {
             <Stack.Screen name="Votacoes" component={VotingsScreen} options={{ headerShown: false, title: 'Votações' }} />
             <Stack.Screen name="FaturaDetalhe" component={InvoiceDetailScreen} options={{ title: 'Fatura' }} />
             <Stack.Screen name="VeiculosPets" component={VehiclesPetsScreen} options={{ title: 'Veículos e pets' }} />
+            <Stack.Screen name="Fornecedores" component={SuppliersScreen} options={{ headerShown: false, title: 'Fornecedores' }} />
             <Stack.Screen name="Notificacoes" component={NotificationsScreen} options={{ title: 'Notificações' }} />
             <Stack.Screen
               name="EmBreve"
