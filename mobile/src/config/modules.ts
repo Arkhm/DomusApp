@@ -27,4 +27,5 @@ export const APP_MODULES: readonly AppModule[] = [
   { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-circle-outline', target: { stack: 'Ocorrencias' } },
   { id: 'notificacoes', label: 'Notificações', icon: 'notifications-outline', target: { stack: 'Notificacoes' } },
   { id: 'veiculos-pets', label: 'Veículos e pets', icon: 'car-outline', target: { stack: 'VeiculosPets' } },
+  { id: 'fornecedores', label: 'Fornecedores', icon: 'construct-outline', target: { stack: 'Fornecedores' } },
 ] as const;

@@ -11,3 +11,10 @@ export function hasPanelAccess(user: User | null | undefined): boolean {
     if (user.role === 'MORADOR' && user.isSyndic) return true;
     return false;
 }
+
+/**
+ * RF-017: apenas ADMIN e FUNCIONARIO gerenciam fornecedores (síndica vê em leitura).
+ */
+export function canManageSuppliers(user: User | null | undefined): boolean {
+    return !!user && (user.role === 'ADMIN' || user.role === 'FUNCIONARIO');
+}

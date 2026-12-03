@@ -33,6 +33,7 @@ function provider(platform: 'web' | 'mobile', fresh: any, failure?: string) {
     if (name === './authStore') return { AuthContext: context };
     if (name === '../lib/access') return { hasPanelAccess: (u: any) => u && (u.role === 'ADMIN' || u.role === 'FUNCIONARIO' || u.role === 'MORADOR' && u.isSyndic) };
     if (name === '../services/authService') return { ...auth, authService: auth };
+    if (name === '../services/pushService') return { registerPushToken: async () => {}, unregisterPushToken: async () => {} };
     if (name === '../services/api') return { toApiFailure: (e: any) => e, onUnauthorized: () => () => {} };
     if (name === '../services/secureStorage') return { STORAGE_KEYS: { token: 'access', refreshToken: 'refresh', user: 'user' },
       secureStorage: { get: async (key: string) => saved.get(key) ?? null,

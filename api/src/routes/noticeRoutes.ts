@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { noticeController } from '../controllers/noticeController';
 import { authMiddleware } from '../middlewares/authMiddleware';
 import { authorizeRole } from '../middlewares/roleMiddleware';
-import { validate } from '../middlewares/validate';
+import { validate, validateEmptyBody } from '../middlewares/validate';
 import { createNoticeSchema } from '../schemas/noticeSchema';
 
 const router = Router();
@@ -15,7 +15,7 @@ router.use(authMiddleware);
 router.get('/', noticeController.list);
 
 // Qualquer pessoa logada pode marcar como lido (só registra para si)
-router.post('/:id/read', validate(idParamsSchema, 'params'), noticeController.markRead);
+router.post('/:id/read', validate(idParamsSchema, 'params'), validateEmptyBody, noticeController.markRead);
 
 // ADMIN e síndica podem criar; autoria também é verificada ao editar ou excluir.
 router.post('/', authorizeRole(['ADMIN', 'SYNDIC']), validate(createNoticeSchema), noticeController.create);
