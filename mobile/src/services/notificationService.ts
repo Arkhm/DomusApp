@@ -24,7 +24,7 @@ export async function resolveNotificationTarget(item: NotificationSource, unitId
     const endpoint = item.type === 'INVOICE' ? `/invoices/${encodeURIComponent(item.sourceId)}` : item.type === 'RESERVATION' ? '/reservations' : '/votings';
     const { data } = await api.get(endpoint);
     if (item.type !== 'INVOICE' && !data.some((r: { id: string }) => r.id === item.sourceId)) throw new Error('Conteúdo indisponível.');
-    await markNotificationRead(item);
+    if (item.eventId) await markNotificationRead(item);
     if (item.type === 'INVOICE') return { type: 'INVOICE', invoiceId: item.sourceId };
     return { type: item.type, sourceId: item.sourceId };
   }

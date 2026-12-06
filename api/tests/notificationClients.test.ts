@@ -182,6 +182,7 @@ test('mobile: tocar notificação abre o detalhe correspondente, incluindo itens
     const module = loadMobile('screens/NotificationsScreen.tsx', {
       ...screenMocks(app),
       '@react-navigation/native': { useNavigation: () => ({ navigate: (...args: any[]) => navigations.push(args) }) },
+      '../navigation/notificationNavigation': loadMobile('navigation/notificationNavigation.ts', {}),
       '../hooks/useNotifications': { useNotifications: () => ({ items: [], unreadCount: 0,
         loadTarget: async () => target }) },
     });

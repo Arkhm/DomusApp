@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button, SectionHeader, StatusBanner } from '../components';
 import { useNotifications } from '../hooks/useNotifications';
+import { navigateToNotificationTarget } from '../navigation/notificationNavigation';
 import type { AppNotification } from '../types/notification';
 import type { RootStackParamList } from '../types/navigation';
 import { colors, layout, radius, spacing, typography } from '../theme';
@@ -18,12 +19,7 @@ export function NotificationsScreen(): React.JSX.Element {
   async function open(item: AppNotification): Promise<void> {
     const target = await loadTarget(item);
     if (!target) return;
-    if (target.type === 'NOTICE') navigation.navigate('Comunicado', { notice: target.notice });
-    else if (target.type === 'EVENT') navigation.navigate('Evento', { event: target.event });
-    else if (target.type === 'INVOICE') navigation.navigate('FaturaDetalhe', { invoiceId: target.invoiceId });
-    else if (target.type === 'VOTING') navigation.navigate('Votacoes', { sourceId: target.sourceId });
-    else if (target.type === 'RESERVATION') navigation.navigate('Main', { screen: 'Reservas', params: { sourceId: target.sourceId } });
-    else navigation.navigate('Ocorrencias');
+    navigateToNotificationTarget(navigation, target);
   }
 
   return (
