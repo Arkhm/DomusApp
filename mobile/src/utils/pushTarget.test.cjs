@@ -16,9 +16,9 @@ runInNewContext(
 
 const { parsePushData } = exportsObject;
 
-test('parsePushData aceita os três tipos válidos e descarta campos extras', () => {
+test('parsePushData aceita os quatro tipos válidos e descarta campos extras', () => {
   const validId = '550e8400-e29b-41d4-a716-446655440000';
-  for (const type of ['NOTICE', 'RESERVATION', 'INCIDENT']) {
+  for (const type of ['NOTICE', 'RESERVATION', 'INCIDENT', 'INVOICE']) {
     const input = { type, sourceId: validId, extra: 'ignorar', nested: { a: 1 } };
     const result = parsePushData(input);
     assert.deepEqual({ ...result }, { type, sourceId: validId });
@@ -29,7 +29,7 @@ test('parsePushData aceita os três tipos válidos e descarta campos extras', ()
 
 test('parsePushData rejeita tipos desconhecidos ou fora do padrão', () => {
   const validId = '550e8400-e29b-41d4-a716-446655440000';
-  for (const type of ['EVENT', 'INVOICE', 'FOO', 'notice', '', null, undefined, 123]) {
+  for (const type of ['EVENT', 'VOTING', 'FOO', 'notice', '', null, undefined, 123]) {
     assert.equal(parsePushData({ type, sourceId: validId }), null);
   }
 });

@@ -5,7 +5,7 @@ import { pushTokenRepository } from '../repositories/pushTokenRepository';
 type PushMessage = {
   title: string;
   body: string;
-  data: { type: 'NOTICE' | 'RESERVATION' | 'INCIDENT'; sourceId: string };
+  data: { type: 'NOTICE' | 'RESERVATION' | 'INCIDENT' | 'INVOICE'; sourceId: string };
 };
 type NoticeAudience = { id: string; title: string; authorId: string; targetType: string; targetUnitId: string | null };
 

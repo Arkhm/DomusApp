@@ -7,9 +7,13 @@ import { createAuthTokens } from '../src/lib/authTokens';
 import { prisma } from '../src/lib/prisma';
 import { pushTokenRepository } from '../src/repositories/pushTokenRepository';
 import { incidentService } from '../src/services/incidentService';
+import { invoiceService } from '../src/services/invoiceService';
 import { noticeService } from '../src/services/noticeService';
 import { pushService } from '../src/services/pushService';
 import { reservationService } from '../src/services/reservationService';
+import { paymentRepository } from '../src/repositories/paymentRepository';
+import { unitRepository } from '../src/repositories/unitRepository';
+import { userRepository } from '../src/repositories/userRepository';
 
 const route = '/notifications/push-token';
 const enabled = process.env.RUN_DB_INTEGRATION === 'true';
@@ -215,4 +219,65 @@ test('push: registro, destinatários e gatilhos com MySQL isolado', { skip: !ena
     assert.equal(await prisma.pushToken.count({ where: { token: expired } }), 0);
     assert.equal(await prisma.pushToken.count({ where: { token: tokens[2] } }), 1);
   });
+});
+
+test('push: criação de cobrança envia notificação INVOICE ao usuário alvo e ignora repetição idempotente', async t => {
+  const prevEnv = {
+    MERCADO_PAGO_ACCESS_TOKEN: process.env.MERCADO_PAGO_ACCESS_TOKEN,
+    MERCADO_PAGO_SELLER_ID: process.env.MERCADO_PAGO_SELLER_ID,
+    MERCADO_PAGO_SANDBOX: process.env.MERCADO_PAGO_SANDBOX,
+  };
+  t.after(() => {
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  process.env.MERCADO_PAGO_ACCESS_TOKEN = 'token-teste';
+  process.env.MERCADO_PAGO_SELLER_ID = '123';
+  process.env.MERCADO_PAGO_SANDBOX = 'true';
+
+  const unitId = randomUUID();
+  const userId = randomUUID();
+  let existingOp: Awaited<ReturnType<typeof paymentRepository.createOperation>> | null = null;
+
+  t.mock.method(userRepository, 'findById', async () => ({
+    id: userId, name: 'Fernando', email: 'fernando@example.com', cpf: '12345678901',
+    status: 'ACTIVE', unitId, role: 'MORADOR', isSyndic: false,
+  }) as unknown as Awaited<ReturnType<typeof userRepository.findById>>);
+  t.mock.method(unitRepository, 'findById', async () => ({ id: unitId }) as Awaited<ReturnType<typeof unitRepository.findById>>);
+  t.mock.method(paymentRepository, 'findOperation', async () => existingOp);
+  t.mock.method(paymentRepository, 'createOperation', async (data: Parameters<typeof paymentRepository.createOperation>[0]) => {
+    const inv = (data.invoices?.create as Array<{ id: string; userId: string; description: string }>)[0]!;
+    existingOp = {
+      id: randomUUID(),
+      requestHash: data.requestHash,
+      invoices: [{ id: inv.id, userId: inv.userId, description: inv.description, paymentAttempt: null }],
+    } as unknown as Awaited<ReturnType<typeof paymentRepository.createOperation>>;
+    return existingOp;
+  });
+
+  const calls: Array<{ userIds: string[]; message: unknown }> = [];
+  t.mock.method(pushService, 'notifyUsers', async (userIds: string[], msg: unknown) => {
+    calls.push({ userIds, message: msg });
+  });
+
+  const actor = { id: randomUUID(), role: 'ADMIN', isSyndic: false };
+  const payload = { userId, unitId, description: 'Taxa condominial Dezembro', amount: 450, dueDate: '2099-12-10', type: 'MONTHLY_FEE' };
+  const created = await invoiceService.createOperation(payload, 'chave-idempotencia-push-1', actor, false);
+  const createdInvoiceId = created.invoices[0]!.id;
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], {
+    userIds: [userId],
+    message: {
+      title: 'Nova cobrança disponível',
+      body: 'Taxa condominial Dezembro',
+      data: { type: 'INVOICE', sourceId: createdInvoiceId },
+    },
+  });
+
+  // Segunda chamada com mesma Idempotency-Key retorna operação existente sem reenviar push
+  await invoiceService.createOperation(payload, 'chave-idempotencia-push-1', actor, false);
+  assert.equal(calls.length, 1);
 });
