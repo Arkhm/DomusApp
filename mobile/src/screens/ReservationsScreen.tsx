@@ -21,9 +21,14 @@ const STATUS_LABELS: Record<ReservationStatus, string> = {
 
 function formatDateInput(value: string): string {
   const digits = value.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 4) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function toApiDate(value: string): string {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 }
 
 function formatTimeInput(value: string): string {
@@ -74,7 +79,7 @@ export function ReservationsScreen(): React.JSX.Element {
 
   async function submit(): Promise<void> {
     if (saving.current || !isResident) return;
-    const input = { commonAreaId, date: date.trim(), startTime: startTime.trim(), endTime: endTime.trim() };
+    const input = { commonAreaId, date: toApiDate(date), startTime: startTime.trim(), endTime: endTime.trim() };
     const error = validateReservation(input);
     setFormError(error);
     if (error) return;
@@ -161,7 +166,7 @@ export function ReservationsScreen(): React.JSX.Element {
                 {selectedArea.capacity !== null ? <Text style={styles.text}>Capacidade: {selectedArea.capacity} pessoas</Text> : null}
                 {selectedArea.rules ? <Text style={styles.text}>Regras: {selectedArea.rules}</Text> : null}
               </View> : null}
-              <Input label="Data (YYYY-MM-DD)" value={date} onChangeText={(value) => setDate(formatDateInput(value))} placeholder="2026-12-31" keyboardType="number-pad" maxLength={10} editable={!isSaving} />
+              <Input label="Data (DD/MM/AAAA)" value={date} onChangeText={(value) => setDate(formatDateInput(value))} placeholder="25/12/2026" keyboardType="number-pad" maxLength={10} editable={!isSaving} />
               <Input label="Início (HH:mm)" value={startTime} onChangeText={(value) => setStartTime(formatTimeInput(value))} placeholder="14:00" keyboardType="number-pad" maxLength={5} editable={!isSaving} />
               <Input label="Fim (HH:mm)" value={endTime} onChangeText={(value) => setEndTime(formatTimeInput(value))} placeholder="16:00" keyboardType="number-pad" maxLength={5} editable={!isSaving} />
               {formError ? <StatusBanner tone="error" title="Confira a solicitação" message={formError} /> : null}
