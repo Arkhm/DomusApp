@@ -25,6 +25,23 @@ function finish(summary: ReturnType<typeof chargeSummary>) {
 }
 
 export const reportService = {
+  async userCounts(actor: UpdateActor) {
+    if (actor.role !== 'ADMIN' && actor.role !== 'FUNCIONARIO') {
+      throw new HttpError(403, 'Apenas administradores e funcionários podem consultar as contagens de usuários.');
+    }
+
+    const rows = await reportRepository.userCounts();
+    const counts = { totalUsers: 0, activeUsers: 0, residents: 0, employees: 0, adminUsers: 0 };
+    for (const { role, status, _count } of rows) {
+      counts.totalUsers += _count._all;
+      if (status === 'ACTIVE') counts.activeUsers += _count._all;
+      if (role === 'MORADOR') counts.residents += _count._all;
+      if (role === 'FUNCIONARIO') counts.employees += _count._all;
+      if (role === 'ADMIN') counts.adminUsers += _count._all;
+    }
+    return counts;
+  },
+
   async occupancy(actor: UpdateActor) {
     requirePanel(actor);
     const rows = await reportRepository.occupancy();

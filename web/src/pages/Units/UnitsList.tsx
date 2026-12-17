@@ -9,7 +9,10 @@ import { userService } from '../../services/userService';
 import type { Unit, User, UnitType } from '../../types/user';
 import { UNIT_FIELD_LABELS } from '../../types/user';
 import UnitFormModal from './UnitFormModal';
+import Tag from '../../components/luxury/Tag';
 import { apiErrorMessage } from '../../lib/apiError';
+import { useAuth } from '../../hooks/useAuth';
+import { canManageUnits } from '../../lib/access';
 import {
     FilterSelect,
     ListMeta,
@@ -19,6 +22,8 @@ import {
 } from '../../components/luxury/ListHelpers';
 
 export default function UnitsList() {
+    const { user } = useAuth();
+    const canManage = canManageUnits(user);
     const [units, setUnits] = useState<Unit[]>([]);
     const [users, setUsers] = useState<User[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -82,16 +87,18 @@ export default function UnitsList() {
     }, [units, blocks, users]);
 
     const handleCreate = () => {
+        if (!canManage) return;
         setEditingUnit(null);
         setIsModalOpen(true);
     };
     const handleEdit = (u: Unit) => {
+        if (!canManage) return;
         setEditingUnit(u);
         setIsModalOpen(true);
     };
 
     const handleDelete = async () => {
-        if (!deletingUnit) return;
+        if (!canManage || !deletingUnit) return;
         setIsDeleting(true);
         try {
             await unitService.delete(deletingUnit.id);
@@ -190,10 +197,14 @@ export default function UnitsList() {
                             </button>
                         </div>
 
-                        <button onClick={handleCreate} className="btn-gold">
-                            <Plus size={12} />
-                            Nova unidade
-                        </button>
+                        {canManage ? (
+                            <button onClick={handleCreate} className="btn-gold">
+                                <Plus size={12} />
+                                Nova unidade
+                            </button>
+                        ) : (
+                            <Tag tone="neutral">Somente leitura</Tag>
+                        )}
                     </div>
 
                     {showFilters && (
@@ -265,7 +276,9 @@ export default function UnitsList() {
                             hint={
                                 searchQuery || selectedBlock
                                     ? 'Tente ajustar os filtros.'
-                                    : 'Clique em "Nova unidade" para cadastrar a primeira.'
+                                    : canManage
+                                      ? 'Clique em "Nova unidade" para cadastrar a primeira.'
+                                      : 'Nenhuma unidade cadastrada no momento.'
                             }
                         />
                     </div>
@@ -447,19 +460,21 @@ export default function UnitsList() {
                                                 Aguardando ocupação
                                             </div>
                                         )}
-                                        <div style={{ display: 'flex', gap: 4 }}>
-                                            <IconBtn
-                                                icon={<Edit3 size={14} />}
-                                                onClick={() => handleEdit(u)}
-                                                title="Editar unidade"
-                                            />
-                                            <IconBtn
-                                                icon={<Trash2 size={14} />}
-                                                danger
-                                                onClick={() => setDeletingUnit(u)}
-                                                title="Excluir unidade"
-                                            />
-                                        </div>
+                                        {canManage && (
+                                            <div style={{ display: 'flex', gap: 4 }}>
+                                                <IconBtn
+                                                    icon={<Edit3 size={14} />}
+                                                    onClick={() => handleEdit(u)}
+                                                    title="Editar unidade"
+                                                />
+                                                <IconBtn
+                                                    icon={<Trash2 size={14} />}
+                                                    danger
+                                                    onClick={() => setDeletingUnit(u)}
+                                                    title="Excluir unidade"
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 </motion.div>
                             );
@@ -468,40 +483,44 @@ export default function UnitsList() {
                 )}
             </PageBody>
 
-            <DeleteModal
-                open={!!deletingUnit}
-                isDeleting={isDeleting}
-                title={deletingUnit?.type === 'HOUSE' ? 'Remover casa' : 'Remover apartamento'}
-                description={
-                    deletingUnit ? (
-                        <>
-                            Tem certeza que deseja remover{' '}
-                            <strong style={{ color: 'var(--color-bone)' }}>
-                                {deletingUnit.type === 'HOUSE'
-                                    ? `${deletingUnit.block ? `${deletingUnit.block} · ` : ''}Lote ${deletingUnit.number}`
-                                    : `${deletingUnit.block ? `${deletingUnit.block} · ` : ''}${deletingUnit.number}`}
-                            </strong>
-                            ? Verifique se há moradores vinculados antes de prosseguir.
-                        </>
-                    ) : null
-                }
-                onClose={() => setDeletingUnit(null)}
-                onConfirm={handleDelete}
-            />
+            {canManage && (
+                <>
+                    <DeleteModal
+                        open={!!deletingUnit}
+                        isDeleting={isDeleting}
+                        title={deletingUnit?.type === 'HOUSE' ? 'Remover casa' : 'Remover apartamento'}
+                        description={
+                            deletingUnit ? (
+                                <>
+                                    Tem certeza que deseja remover{' '}
+                                    <strong style={{ color: 'var(--color-bone)' }}>
+                                        {deletingUnit.type === 'HOUSE'
+                                            ? `${deletingUnit.block ? `${deletingUnit.block} · ` : ''}Lote ${deletingUnit.number}`
+                                            : `${deletingUnit.block ? `${deletingUnit.block} · ` : ''}${deletingUnit.number}`}
+                                    </strong>
+                                    ? Verifique se há moradores vinculados antes de prosseguir.
+                                </>
+                            ) : null
+                        }
+                        onClose={() => setDeletingUnit(null)}
+                        onConfirm={handleDelete}
+                    />
 
-            <UnitFormModal
-                isOpen={isModalOpen}
-                unit={editingUnit}
-                onClose={() => {
-                    setIsModalOpen(false);
-                    setEditingUnit(null);
-                }}
-                onSuccess={() => {
-                    setIsModalOpen(false);
-                    setEditingUnit(null);
-                    load();
-                }}
-            />
+                    <UnitFormModal
+                        isOpen={isModalOpen}
+                        unit={editingUnit}
+                        onClose={() => {
+                            setIsModalOpen(false);
+                            setEditingUnit(null);
+                        }}
+                        onSuccess={() => {
+                            setIsModalOpen(false);
+                            setEditingUnit(null);
+                            load();
+                        }}
+                    />
+                </>
+            )}
         </div>
     );
 }
