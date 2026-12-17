@@ -12,8 +12,12 @@ import Tag from '../../components/luxury/Tag';
 import { formatCpf, formatPhone, getInitials } from '../../components/luxury/formatters';
 import { FilterSelect, ListMeta, IconBtn, EmptyTable, DeleteModal } from '../../components/luxury/ListHelpers';
 import { apiErrorMessage } from '../../lib/apiError';
+import { useAuth } from '../../hooks/useAuth';
+import { canManageUsers } from '../../lib/access';
 
 export default function UsersList() {
+    const { user } = useAuth();
+    const canManage = canManageUsers(user);
     const [users, setUsers] = useState<User[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -62,15 +66,17 @@ export default function UsersList() {
     }, [users, searchQuery, filterRole, filterStatus]);
 
     const handleCreate = () => {
+        if (!canManage) return;
         setEditingUser(null);
         setIsModalOpen(true);
     };
     const handleEdit = (u: User) => {
+        if (!canManage) return;
         setEditingUser(u);
         setIsModalOpen(true);
     };
     const handleDelete = async () => {
-        if (!deletingUser) return;
+        if (!canManage || !deletingUser) return;
         setIsDeleting(true);
         try {
             await userService.delete(deletingUser.id);
@@ -144,10 +150,14 @@ export default function UsersList() {
                             </button>
                         </div>
 
-                        <button onClick={handleCreate} className="btn-gold">
-                            <Plus size={12} />
-                            Novo residente
-                        </button>
+                        {canManage ? (
+                            <button onClick={handleCreate} className="btn-gold">
+                                <Plus size={12} />
+                                Novo residente
+                            </button>
+                        ) : (
+                            <Tag tone="neutral">Somente leitura</Tag>
+                        )}
                     </div>
 
                     <AnimatePresence>
@@ -244,7 +254,9 @@ export default function UsersList() {
                             hint={
                                 searchQuery || filterRole || filterStatus
                                     ? 'Tente ajustar os filtros.'
-                                    : 'Clique em "Novo residente" para começar.'
+                                    : canManage
+                                      ? 'Clique em "Novo residente" para começar.'
+                                      : 'Nenhum residente cadastrado no momento.'
                             }
                         />
                     ) : (
@@ -257,7 +269,7 @@ export default function UsersList() {
                                     <th style={{ width: '14%' }}>Unidade</th>
                                     <th style={{ width: '12%' }}>Perfil</th>
                                     <th style={{ width: '10%' }}>Status</th>
-                                    <th style={{ width: '4%', textAlign: 'right' }} aria-label="Ações" />
+                                    {canManage && <th style={{ width: '4%', textAlign: 'right' }} aria-label="Ações" />}
                                 </tr>
                             </thead>
                             <tbody>
@@ -368,23 +380,25 @@ export default function UsersList() {
                                                 {STATUS_LABELS[u.status]}
                                             </Tag>
                                         </td>
-                                        <td>
-                                            <div
-                                                style={{
-                                                    display: 'flex',
-                                                    gap: 4,
-                                                    justifyContent: 'flex-end',
-                                                }}
-                                            >
-                                                <IconBtn icon={<Edit3 size={14} />} onClick={() => handleEdit(u)} title="Editar residente" />
-                                                <IconBtn
-                                                    icon={<Trash2 size={14} />}
-                                                    danger
-                                                    onClick={() => setDeletingUser(u)}
-                                                    title="Excluir residente"
-                                                />
-                                            </div>
-                                        </td>
+                                        {canManage && (
+                                            <td>
+                                                <div
+                                                    style={{
+                                                        display: 'flex',
+                                                        gap: 4,
+                                                        justifyContent: 'flex-end',
+                                                    }}
+                                                >
+                                                    <IconBtn icon={<Edit3 size={14} />} onClick={() => handleEdit(u)} title="Editar residente" />
+                                                    <IconBtn
+                                                        icon={<Trash2 size={14} />}
+                                                        danger
+                                                        onClick={() => setDeletingUser(u)}
+                                                        title="Excluir residente"
+                                                    />
+                                                </div>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -393,37 +407,41 @@ export default function UsersList() {
                 </div>
             </PageBody>
 
-            {/* Delete modal */}
-            <DeleteModal
-                open={!!deletingUser}
-                isDeleting={isDeleting}
-                title="Remover residente"
-                description={
-                    deletingUser ? (
-                        <>
-                            Tem certeza que deseja remover{' '}
-                            <strong style={{ color: 'var(--color-bone)' }}>{deletingUser.name}</strong>? Esta ação
-                            não pode ser desfeita.
-                        </>
-                    ) : null
-                }
-                onClose={() => setDeletingUser(null)}
-                onConfirm={handleDelete}
-            />
+            {canManage && (
+                <>
+                    {/* Delete modal */}
+                    <DeleteModal
+                        open={!!deletingUser}
+                        isDeleting={isDeleting}
+                        title="Remover residente"
+                        description={
+                            deletingUser ? (
+                                <>
+                                    Tem certeza que deseja remover{' '}
+                                    <strong style={{ color: 'var(--color-bone)' }}>{deletingUser.name}</strong>? Esta ação
+                                    não pode ser desfeita.
+                                </>
+                            ) : null
+                        }
+                        onClose={() => setDeletingUser(null)}
+                        onConfirm={handleDelete}
+                    />
 
-            <UserFormModal
-                isOpen={isModalOpen}
-                user={editingUser}
-                onClose={() => {
-                    setIsModalOpen(false);
-                    setEditingUser(null);
-                }}
-                onSuccess={() => {
-                    setIsModalOpen(false);
-                    setEditingUser(null);
-                    loadUsers();
-                }}
-            />
+                    <UserFormModal
+                        isOpen={isModalOpen}
+                        user={editingUser}
+                        onClose={() => {
+                            setIsModalOpen(false);
+                            setEditingUser(null);
+                        }}
+                        onSuccess={() => {
+                            setIsModalOpen(false);
+                            setEditingUser(null);
+                            loadUsers();
+                        }}
+                    />
+                </>
+            )}
         </div>
     );
 }
