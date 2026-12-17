@@ -6,7 +6,7 @@ import PageBody from '../components/luxury/PageBody';
 import SectionHeader from '../components/luxury/SectionHeader';
 import Tag from '../components/luxury/Tag';
 import { useAuth } from '../hooks/useAuth';
-import { userService } from '../services/userService';
+import type { UserCounts } from '../types/report';
 import { noticeService } from '../services/noticeService';
 import { reportService } from '../services/reportService';
 import { eventService } from '../services/eventService';
@@ -14,14 +14,6 @@ import type { Notice } from '../types/notice';
 import type { Event as EventItem } from '../types/event';
 import type { User } from '../types/user';
 import { timeAgo } from '../components/luxury/formatters';
-
-interface DashboardStats {
-    totalUsers: number;
-    activeUsers: number;
-    adminUsers: number;
-    residents: number;
-    employees: number;
-}
 
 // Cada consulta termina de forma independente. Só uma resposta válida indica zero.
 type Result<T> = T | null | undefined; // null: falha, undefined: carregando
@@ -38,17 +30,6 @@ function useDashboardData<T>(load: (() => Promise<T>) | null): Result<T> {
         return () => { current = false; };
     }, [load]);
     return data;
-}
-
-async function loadStats(): Promise<DashboardStats> {
-    const users = await userService.getAll();
-    return {
-        totalUsers: users.length,
-        activeUsers: users.filter(u => u.status === 'ACTIVE').length,
-        adminUsers: users.filter(u => u.role === 'ADMIN').length,
-        residents: users.filter(u => u.role === 'MORADOR').length,
-        employees: users.filter(u => u.role === 'FUNCIONARIO').length,
-    };
 }
 
 async function loadOccupancy() {
@@ -101,7 +82,7 @@ export default function Dashboard() {
 }
 
 function DashboardContent({ user, staff, canPublish }: { user: User; staff: boolean; canPublish: boolean }) {
-    const stats = useDashboardData(staff ? loadStats : null);
+    const stats = useDashboardData(staff ? reportService.userCounts : null);
     const report = useDashboardData(staff ? loadOccupancy : null);
     const notices = useDashboardData(loadNotices);
     const events = useDashboardData(loadEvents);
@@ -350,7 +331,7 @@ function DashboardContent({ user, staff, canPublish }: { user: User; staff: bool
 
 function OccupancyCard({ occupancy, stats, units }: {
     occupancy: Result<number>;
-    stats: Result<DashboardStats>;
+    stats: Result<UserCounts>;
     units: Result<number>;
 }) {
     return (
@@ -633,7 +614,7 @@ function EventTile({ event, last }: { event: EventItem; last: boolean }) {
     );
 }
 
-function DistributionCard({ stats }: { stats: DashboardStats }) {
+function DistributionCard({ stats }: { stats: UserCounts }) {
     const rows = [
         { label: 'Residentes', value: stats.residents, color: 'var(--color-purple)' },
         { label: 'Equipe', value: stats.employees, color: 'var(--dashboard-accent)' },

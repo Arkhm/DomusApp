@@ -1,4 +1,11 @@
 export interface ReportPeriod { startDate: string; endDate: string }
+export interface UserCounts {
+    totalUsers: number;
+    activeUsers: number;
+    adminUsers: number;
+    residents: number;
+    employees: number;
+}
 export interface OccupancyReport {
     byBlock: { block: string; total: number; occupied: number; occupancyRate: number }[];
     total: { total: number; occupied: number; occupancyRate: number };
