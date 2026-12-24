@@ -10,7 +10,7 @@ function client(platform: 'web' | 'mobile') {
   const requireClient = createRequire(resolve('..', platform, 'package.json'));
   const axios = requireClient('axios');
   const saved = new Map<string, string>([['access', 'old-access'], ['refresh', 'old-refresh'], ['@domusapp:user', '{}']]);
-  const keys = { token: 'access', refreshToken: 'refresh' };
+  const keys = { token: 'access', refreshToken: 'refresh', apiUrl: 'api-url' };
   const storage = { get: async (key: string) => saved.get(key) ?? null,
     set: async (key: string, value: string) => { saved.set(key, value); },
     remove: async (key: string) => { saved.delete(key); } };
@@ -25,6 +25,7 @@ function client(platform: 'web' | 'mobile') {
     if (name === 'axios') return axios;
     if (name === 'expo-constants') return { expoConfig: { extra: { apiUrl: 'http://unit.test' } } };
     if (name === './secureStorage') return { secureStorage: storage, STORAGE_KEYS: keys };
+    if (name === '../utils/serverUrl') return requireClient('./src/utils/serverUrl.ts');
     throw new Error(`Unexpected import: ${name}`);
   };
   new Function('require', 'module', 'exports', 'localStorage', 'window', code)(

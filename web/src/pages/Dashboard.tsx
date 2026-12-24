@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Megaphone, CalendarDays, ArrowRight, MapPin } from 'lucide-react';
-import toast from 'react-hot-toast';
 import Header from '../components/layout/Header';
 import PageBody from '../components/luxury/PageBody';
 import SectionHeader from '../components/luxury/SectionHeader';
 import Tag from '../components/luxury/Tag';
 import { useAuth } from '../hooks/useAuth';
-import { userService } from '../services/userService';
+import type { UserCounts } from '../types/report';
 import { noticeService } from '../services/noticeService';
-import { unitService } from '../services/unitService';
 import { reportService } from '../services/reportService';
 import { eventService } from '../services/eventService';
 import type { Notice } from '../types/notice';
@@ -17,90 +15,83 @@ import type { Event as EventItem } from '../types/event';
 import type { User } from '../types/user';
 import { timeAgo } from '../components/luxury/formatters';
 
-interface DashboardStats {
-    totalUsers: number;
-    activeUsers: number;
-    adminUsers: number;
-    residents: number;
-    employees: number;
-    units: number;
-    notices: number;
+// Cada consulta termina de forma independente. Só uma resposta válida indica zero.
+type Result<T> = T | null | undefined; // null: falha, undefined: carregando
+
+function useDashboardData<T>(load: (() => Promise<T>) | null): Result<T> {
+    const [data, setData] = useState<Result<T>>();
+    useEffect(() => {
+        if (!load) return;
+        let current = true;
+        load().then(
+            value => { if (current) setData(value); },
+            () => { if (current) setData(null); },
+        );
+        return () => { current = false; };
+    }, [load]);
+    return data;
 }
 
-const initialStats: DashboardStats = {
-    totalUsers: 0,
-    activeUsers: 0,
-    adminUsers: 0,
-    residents: 0,
-    employees: 0,
-    units: 0,
-    notices: 0,
-};
+async function loadOccupancy() {
+    const { total, occupancyRate } = (await reportService.occupancy()).total;
+    return {
+        units: Number.isSafeInteger(total) && total >= 0 ? total : null,
+        rate: Number.isFinite(occupancyRate) && occupancyRate >= 0 && occupancyRate <= 100 ? occupancyRate : null,
+    };
+}
+
+async function loadNotices() {
+    const published = (await noticeService.getAll()).filter(n => n.status === 'PUBLISHED');
+    return {
+        count: published.length,
+        recent: published.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3),
+    };
+}
+
+async function loadEvents() {
+    const events = await eventService.getAll();
+    const now = Date.now();
+    const upcoming = events.filter(e => e.status === 'PUBLISHED' && Date.parse(e.eventDate) > now);
+    return {
+        count: upcoming.length,
+        next: upcoming.sort((a, b) => Date.parse(a.eventDate) - Date.parse(b.eventDate)).slice(0, 3),
+    };
+}
+
+function countText(value: Result<number>, singular: string, plural: string) {
+    if (value === undefined) return `Carregando ${plural}.`;
+    if (value === null) return `Não foi possível carregar ${plural}.`;
+    return `${value} ${value === 1 ? singular : plural}.`;
+}
 
 export default function Dashboard() {
     const { user } = useAuth();
-    const [isLoading, setIsLoading] = useState(true);
-    const [occupancy, setOccupancy] = useState<number | null>(null);
-    const [stats, setStats] = useState<DashboardStats>(initialStats);
-    const [recentNotices, setRecentNotices] = useState<Notice[]>([]);
-    const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>([]);
+    if (!user) return null;
+    const staff = user.role === 'ADMIN' || user.role === 'FUNCIONARIO';
+    const syndic = user.role === 'MORADOR' && user.isSyndic === true;
+    if (!staff && !syndic) return null;
 
-    useEffect(() => {
-        const load = async () => {
-            setIsLoading(true);
-            setOccupancy(null);
-            const [usersR, noticesR, unitsR, eventsR, occupancyR] = await Promise.allSettled([
-                user?.role === 'MORADOR' ? Promise.resolve([]) : userService.getAll(),
-                noticeService.getAll(),
-                user?.role === 'MORADOR' ? Promise.resolve([]) : unitService.getAll(),
-                eventService.getAll(),
-                user?.role === 'MORADOR' ? Promise.resolve(null) : reportService.occupancy(),
-            ]);
+    return (
+        <DashboardContent
+            key={`${user.id}:${user.role}:${user.isSyndic}`}
+            user={user}
+            staff={staff}
+            canPublish={user.role === 'ADMIN' || syndic}
+        />
+    );
+}
 
-            const users: User[] = usersR.status === 'fulfilled' ? usersR.value : [];
-            const notices: Notice[] = noticesR.status === 'fulfilled' ? noticesR.value : [];
-            const unitsCount = unitsR.status === 'fulfilled' ? unitsR.value.length : 0;
-            const events: EventItem[] = eventsR.status === 'fulfilled' ? eventsR.value : [];
-
-            setOccupancy(occupancyR.status === 'fulfilled' ? occupancyR.value?.total.occupancyRate ?? null : null);
-            setStats({
-                totalUsers: users.length,
-                activeUsers: users.filter((u) => u.status === 'ACTIVE').length,
-                adminUsers: users.filter((u) => u.role === 'ADMIN').length,
-                residents: users.filter((u) => u.role === 'MORADOR').length,
-                employees: users.filter((u) => u.role === 'FUNCIONARIO').length,
-                units: unitsCount,
-                notices: notices.length,
-            });
-            // Defensivo: ordena por createdAt desc antes de cortar. Não assume
-            // que a API devolve em ordem cronológica reversa — se mudar o default
-            // do backend, "recentes" deixaria de ser recente silenciosamente.
-            setRecentNotices(
-                notices
-                    .slice()
-                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                    .slice(0, 3),
-            );
-            setUpcomingEvents(
-                events
-                    .filter((e) => new Date(e.eventDate) > new Date())
-                    .sort((a, b) => new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime())
-                    .slice(0, 3),
-            );
-            setIsLoading(false);
-
-            const failedCalls = [usersR, noticesR, unitsR, eventsR, occupancyR].filter((r) => r.status === 'rejected').length;
-            if (failedCalls > 0) {
-                toast('Alguns indicadores não puderam ser carregados com o seu perfil atual.', {
-                    icon: 'ℹ️',
-                    duration: 3000,
-                });
-            }
-        };
-        load();
-    }, [user?.role]);
-
-    const firstName = user?.name?.split(' ')[0] || 'Administração';
+function DashboardContent({ user, staff, canPublish }: { user: User; staff: boolean; canPublish: boolean }) {
+    const stats = useDashboardData(staff ? reportService.userCounts : null);
+    const report = useDashboardData(staff ? loadOccupancy : null);
+    const notices = useDashboardData(loadNotices);
+    const events = useDashboardData(loadEvents);
+    const residents = stats && stats.residents;
+    const units = report && report.units;
+    const occupancy = report && report.rate;
+    const recentNotices = notices && notices.recent;
+    const upcomingEvents = events && events.next;
+    const firstName = user.name?.trim().split(' ')[0];
     const greeting = useMemo(() => {
         const h = new Date().getHours();
         if (h < 12) return 'Bom dia';
@@ -109,7 +100,8 @@ export default function Dashboard() {
     }, []);
 
     return (
-        <div>
+        <div className="dashboard">
+            <style>{dashboardStyles}</style>
             <Header title="Painel" eyebrow={`Visão geral · ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`} />
 
             <PageBody>
@@ -123,7 +115,7 @@ export default function Dashboard() {
                         border: '1px solid var(--metal-line)',
                         background:
                             'linear-gradient(135deg, var(--color-ink-1) 0%, var(--color-ink-2) 60%, color-mix(in srgb, var(--color-purple) 18%, transparent) 130%)',
-                        padding: '56px 56px 48px',
+                        padding: 'clamp(16px, 4vw, 56px)',
                         marginBottom: 56,
                     }}
                 >
@@ -152,15 +144,15 @@ export default function Dashboard() {
                         style={{
                             position: 'relative',
                             display: 'grid',
-                            gridTemplateColumns: '1.4fr 1fr',
-                            gap: 64,
+                            gridTemplateColumns: staff ? 'var(--hero-columns)' : 'minmax(0, 1fr)',
+                            gap: 'clamp(24px, 4vw, 64px)',
                             alignItems: 'end',
                         }}
                     >
                         <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
                                 <div className="gold-rule short" style={{ width: 60 }} />
-                                <div className="tracking-luxe" style={{ fontSize: 10, color: 'var(--color-metal-1)' }}>
+                                <div className="tracking-luxe" style={{ fontSize: 10, color: 'var(--dashboard-accent)' }}>
                                     {new Date().toLocaleDateString('pt-BR', {
                                         weekday: 'long',
                                         day: '2-digit',
@@ -173,9 +165,7 @@ export default function Dashboard() {
                             <h2
                                 className="serif"
                                 style={{
-                                    fontSize: 64,
-                                    // weight 400 (era 300) — Inter Light em 64px ficava
-                                    // anêmico; 400 mantém a presença sem virar pesado.
+                                    fontSize: 'clamp(32px, 5vw, 64px)',
                                     fontWeight: 400,
                                     lineHeight: 1,
                                     letterSpacing: '-0.02em',
@@ -183,38 +173,19 @@ export default function Dashboard() {
                                     marginBottom: 12,
                                 }}
                             >
-                                {greeting}, {firstName}.
+                                {greeting}{firstName && `, ${firstName}`}.
                             </h2>
-                            <p
-                                // brand-mark: pull-quote editorial mantém Cormorant italic.
-                                className="serif-it brand-mark"
-                                style={{
-                                    fontSize: 22,
-                                    color: 'var(--color-metal-1)',
-                                    fontWeight: 400,
-                                    marginBottom: 32,
-                                }}
-                            >
-                                Tudo em ordem no condomínio hoje.
-                            </p>
-
-                            <p
-                                style={{
-                                    fontSize: 15,
-                                    color: 'var(--color-bone-dim)',
-                                    lineHeight: 1.7,
-                                    maxWidth: 540,
-                                }}
-                            >
-                                {user?.role !== 'MORADOR' && <>{stats.residents} moradores cadastrados em {stats.units} unidades. </>}
-                                {upcomingEvents.length} eventos próximos na programação e {stats.notices} comunicados
-                                publicados.
+                            <p style={{ fontSize: 15, color: 'var(--color-bone-dim)', lineHeight: 1.7, maxWidth: 540 }}>
+                                {staff && <>{countText(residents, 'residente cadastrado', 'residentes cadastrados')}{' '}
+                                    {countText(units, 'unidade', 'unidades')}{' '}</>}
+                                {countText(events && events.count, 'evento próximo', 'eventos próximos')}{' '}
+                                {countText(notices && notices.count, 'comunicado publicado', 'comunicados publicados')}
                             </p>
 
                             <div style={{ display: 'flex', gap: 16, marginTop: 36, flexWrap: 'wrap' }}>
                                 <Link to="/comunicados" className="btn-gold" style={{ textDecoration: 'none' }}>
                                     <Megaphone size={13} />
-                                    Publicar comunicado
+                                    {canPublish ? 'Publicar comunicado' : 'Ver comunicados'}
                                 </Link>
                                 <Link to="/eventos" className="btn-ghost" style={{ textDecoration: 'none' }}>
                                     <CalendarDays size={13} />
@@ -223,60 +194,44 @@ export default function Dashboard() {
                             </div>
                         </div>
 
-                        {/* Health card */}
-                        {user?.role !== 'MORADOR' && <HealthCard occupancy={isLoading ? null : occupancy} stats={stats} />}
+                        {staff && <OccupancyCard occupancy={occupancy} stats={stats} units={units} />}
                     </div>
                 </section>
 
-                {/* ============ STATS ============ */}
-                <SectionHeader
-                    eyebrow="Indicadores"
-                    title="Visão geral"
-                    subtitle="Painel atualizado em tempo real"
-                />
+                <SectionHeader eyebrow="Indicadores" title="Visão geral" />
 
-                <section
-                    style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(4, 1fr)',
-                        gap: 20,
-                        marginBottom: 64,
-                    }}
-                >
-                    {user?.role !== 'MORADOR' && <>
-                    <StatCard
-                        eyebrow="Residentes"
-                        value={isLoading ? '—' : stats.residents}
-                        footnote={`${stats.activeUsers} contas ativas`}
-                    />
-                    <StatCard
-                        eyebrow="Unidades"
-                        value={isLoading ? '—' : stats.units}
-                        footnote="No empreendimento"
-                    />
-                    <StatCard
-                        eyebrow="Ocupação"
-                        value={isLoading || occupancy === null ? '—' : `${occupancy}%`}
-                        footnote={isLoading ? 'Carregando ocupação' : occupancy === null ? 'Ocupação indisponível' : 'Unidades com morador ativo'}
-                    />
-                    </>}
-                    <StatCard
-                        eyebrow="Comunicados"
-                        value={isLoading ? '—' : stats.notices}
-                        footnote="Publicações registradas"
-                    />
+                <section style={{
+                    display: 'grid',
+                    gridTemplateColumns: staff ? 'var(--stats-columns)' : 'var(--pair-columns)',
+                    gap: 20,
+                    marginBottom: 64,
+                }}>
+                    {staff ? (
+                        <>
+                            <StatCard eyebrow="Residentes" value={residents} footnote="Cadastros ativos e inativos" />
+                            <StatCard eyebrow="Unidades" value={units} footnote="No empreendimento" />
+                            <StatCard
+                                eyebrow="Ocupação"
+                                value={occupancy == null ? occupancy : `${occupancy.toLocaleString('pt-BR')}%`}
+                                footnote="Unidades com morador ativo"
+                            />
+                        </>
+                    ) : (
+                        <StatCard eyebrow="Eventos" value={events && events.count} footnote="Próximos eventos publicados" />
+                    )}
+                    <StatCard eyebrow="Comunicados" value={notices && notices.count} footnote="Comunicados publicados" />
                 </section>
 
                 {/* ============ BULLETIN + EVENTS ============ */}
                 <section
                     style={{
                         display: 'grid',
-                        gridTemplateColumns: '1.3fr 1fr',
+                        gridTemplateColumns: 'var(--list-columns)',
                         gap: 24,
                         marginBottom: 64,
                     }}
                 >
-                    <div className="luxe-card" style={{ padding: 40 }}>
+                    <div className="luxe-card dashboard-list">
                         <SectionHeader
                             inset
                             eyebrow="Boletim"
@@ -284,6 +239,7 @@ export default function Dashboard() {
                             action={
                                 <Link
                                     to="/comunicados"
+                                    aria-label="Ver todos os comunicados"
                                     className="btn-ghost"
                                     style={{ padding: '6px 14px', fontSize: 10, textDecoration: 'none' }}
                                 >
@@ -293,8 +249,13 @@ export default function Dashboard() {
                         />
 
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            {isLoading ? (
+                            {recentNotices === undefined ? (
                                 Array.from({ length: 3 }).map((_, i) => <NoticeSkeleton key={i} />)
+                            ) : recentNotices === null ? (
+                                <EmptyState
+                                    icon={<Megaphone size={28} strokeWidth={1.2} />}
+                                    text="Não foi possível carregar os comunicados."
+                                />
                             ) : recentNotices.length === 0 ? (
                                 <EmptyState
                                     icon={<Megaphone size={28} strokeWidth={1.2} />}
@@ -308,7 +269,7 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    <div className="luxe-card" style={{ padding: 40 }}>
+                    <div className="luxe-card dashboard-list">
                         <SectionHeader
                             inset
                             eyebrow="Programação"
@@ -316,6 +277,7 @@ export default function Dashboard() {
                             action={
                                 <Link
                                     to="/eventos"
+                                    aria-label="Ver todos os eventos"
                                     className="btn-ghost"
                                     style={{ padding: '6px 14px', fontSize: 10, textDecoration: 'none' }}
                                 >
@@ -325,8 +287,13 @@ export default function Dashboard() {
                         />
 
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            {isLoading ? (
+                            {upcomingEvents === undefined ? (
                                 Array.from({ length: 3 }).map((_, i) => <EventSkeleton key={i} />)
+                            ) : upcomingEvents === null ? (
+                                <EmptyState
+                                    icon={<CalendarDays size={28} strokeWidth={1.2} />}
+                                    text="Não foi possível carregar os eventos."
+                                />
                             ) : upcomingEvents.length === 0 ? (
                                 <EmptyState
                                     icon={<CalendarDays size={28} strokeWidth={1.2} />}
@@ -341,30 +308,32 @@ export default function Dashboard() {
                     </div>
                 </section>
 
-                {/* ============ DISTRIBUTION + MODULE STATUS ============ */}
-                <SectionHeader eyebrow="Demografia" title="Distribuição da comunidade" />
-
-                <section
-                    style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr',
-                        gap: 24,
-                        marginBottom: 32,
-                    }}
-                >
-                    <DistributionCard stats={stats} />
-                    <ModuleStatusCard />
-                </section>
+                {staff && (
+                    <section>
+                        <SectionHeader eyebrow="Demografia" title="Distribuição da comunidade" />
+                        <div className="luxe-card" style={{ padding: 'clamp(16px, 3vw, 40px)' }}>
+                            {stats === undefined ? (
+                                <p role="status">Carregando distribuição por perfil…</p>
+                            ) : stats === null ? (
+                                <p role="status">Não foi possível carregar a distribuição por perfil.</p>
+                            ) : stats.totalUsers === 0 ? (
+                                <p>Nenhum usuário cadastrado.</p>
+                            ) : (
+                                <DistributionCard stats={stats} />
+                            )}
+                        </div>
+                    </section>
+                )}
             </PageBody>
         </div>
     );
 }
 
-// ============================================================
-// Sub-components
-// ============================================================
-
-function HealthCard({ occupancy, stats }: { occupancy: number | null; stats: DashboardStats }) {
+function OccupancyCard({ occupancy, stats, units }: {
+    occupancy: Result<number>;
+    stats: Result<UserCounts>;
+    units: Result<number>;
+}) {
     return (
         <div
             style={{
@@ -372,99 +341,48 @@ function HealthCard({ occupancy, stats }: { occupancy: number | null; stats: Das
                 background: 'var(--color-ink-1)',
                 border: '1px solid var(--metal-line)',
                 borderRadius: 4,
-                padding: 32,
+                padding: 'clamp(14px, 3vw, 32px)',
             }}
         >
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 24,
-                }}
-            >
-                <div className="tracking-luxe" style={{ fontSize: 9, color: 'var(--color-metal-1)' }}>
-                    Saúde do sistema
-                </div>
-                <Tag tone="ok" dot>Operacional</Tag>
+            <div className="tracking-luxe" style={{ fontSize: 11, color: 'var(--color-bone-dim)', marginBottom: 24 }}>
+                Ocupação
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-                <div
-                    className="serif"
-                    style={{
-                        fontSize: 72,
-                        fontWeight: 300,
-                        lineHeight: 1,
-                        color: 'var(--color-bone)',
-                        letterSpacing: '-0.02em',
-                    }}
-                >
-                    {occupancy ?? '—'}
-                </div>
-                <div className="serif" style={{ fontSize: 28, color: 'var(--color-metal-1)', fontWeight: 300 }}>
-                    %
-                </div>
-                <div
-                    className="tracking-luxe"
-                    style={{ fontSize: 9, color: 'var(--color-bone-muted)', marginLeft: 12 }}
-                >
-                    Ocupação
-                </div>
-            </div>
-
-            {/* Gauge */}
-            <div style={{ marginTop: 28 }}>
-                <div
-                    style={{
-                        height: 2,
-                        background: 'var(--color-ink-3)',
-                        borderRadius: 1,
-                        overflow: 'hidden',
-                    }}
-                >
-                    <div
-                        style={{
+            {occupancy == null ? (
+                <p role="status">{occupancy === null ? 'Ocupação indisponível.' : 'Carregando ocupação…'}</p>
+            ) : (
+                <>
+                    <div className="serif" style={{ fontSize: 'clamp(36px, 5vw, 72px)', lineHeight: 1 }}>
+                        {occupancy.toLocaleString('pt-BR')}
+                        <span style={{ fontSize: 28, color: 'var(--dashboard-accent)' }}> %</span>
+                    </div>
+                    <div style={{ marginTop: 28, height: 2, background: 'var(--color-ink-3)' }}>
+                        <div style={{
                             height: '100%',
-                            width: `${occupancy ?? 0}%`,
-                            background:
-                                'linear-gradient(90deg, var(--color-purple) 0%, var(--color-metal-1) 100%)',
-                            boxShadow: '0 0 12px color-mix(in srgb, var(--color-metal-1) 40%, transparent)',
-                            transition: 'width 0.8s cubic-bezier(0.22, 1, 0.36, 1)',
-                        }}
-                    />
-                </div>
-            </div>
+                            width: `${occupancy}%`,
+                            background: 'linear-gradient(90deg, var(--color-purple) 0%, var(--color-metal-1) 100%)',
+                        }} />
+                    </div>
+                </>
+            )}
 
             <div className="gold-rule" style={{ margin: '28px 0 20px' }} />
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-                <Stat value={stats.residents} label="Residentes" />
-                <Stat value={stats.units} label="Unidades" />
-                <Stat value={stats.employees} label="Equipe" />
-                <Stat value="24/7" label="Concierge" accent />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+                <Stat value={stats && stats.residents} label="Residentes" />
+                <Stat value={units} label="Unidades" />
+                <Stat value={stats && stats.employees} label="Equipe" />
+                <Stat value={stats && stats.activeUsers} label="Contas ativas" />
             </div>
         </div>
     );
 }
 
-function Stat({ value, label, accent }: { value: number | string; label: string; accent?: boolean }) {
+function Stat({ value, label }: { value: Result<number>; label: string }) {
     return (
         <div>
-            <div
-                className="serif"
-                style={{
-                    fontSize: 28,
-                    color: accent ? 'var(--color-metal-1)' : 'var(--color-bone)',
-                    fontWeight: 400,
-                }}
-            >
-                {value}
+            <div className="serif" style={{ fontSize: value == null ? 14 : 28, color: 'var(--color-bone)' }}>
+                {value === undefined ? 'Carregando…' : value === null ? 'Indisponível' : value}
             </div>
-            <div
-                className="tracking-luxe"
-                style={{ fontSize: 8, color: 'var(--color-bone-muted)', marginTop: 4 }}
-            >
+            <div className="tracking-luxe" style={{ fontSize: 10, color: 'var(--color-bone-dim)', marginTop: 4 }}>
                 {label}
             </div>
         </div>
@@ -477,28 +395,28 @@ function StatCard({
     footnote,
 }: {
     eyebrow: string;
-    value: number | string;
+    value: Result<number | string>;
     footnote: string;
 }) {
     return (
-        <div className="luxe-card fade-up" style={{ padding: 28, position: 'relative', overflow: 'hidden' }}>
+        <div className="luxe-card fade-up" style={{ padding: 'clamp(16px, 2vw, 28px)', position: 'relative' }}>
             <div
                 className="tracking-luxe"
-                style={{ fontSize: 9, color: 'var(--color-bone-muted)', marginBottom: 16 }}
+                style={{ fontSize: 10, color: 'var(--color-bone-dim)', marginBottom: 16 }}
             >
                 {eyebrow}
             </div>
             <div
                 className="serif"
                 style={{
-                    fontSize: 56,
+                    fontSize: 'clamp(36px, 4vw, 56px)',
                     fontWeight: 400,
                     lineHeight: 1,
                     color: 'var(--color-bone)',
                     letterSpacing: '-0.02em',
                 }}
             >
-                {value}
+                {value ?? '—'}
             </div>
             <div
                 style={{
@@ -511,7 +429,7 @@ function StatCard({
                 }}
             >
                 <span style={{ width: 16, height: 1, background: 'var(--metal-line-strong)' }} />
-                {footnote}
+                {value === undefined ? 'Carregando…' : value === null ? 'Dado indisponível' : footnote}
             </div>
         </div>
     );
@@ -523,8 +441,8 @@ function NoticeRow({ notice, last }: { notice: Notice; last: boolean }) {
         <div
             style={{
                 display: 'grid',
-                gridTemplateColumns: '64px 1fr auto',
-                gap: 20,
+                gridTemplateColumns: 'var(--notice-columns)',
+                gap: 'var(--row-gap)',
                 padding: '20px 0',
                 borderBottom: last ? 'none' : '1px solid var(--color-line)',
                 alignItems: 'start',
@@ -535,7 +453,7 @@ function NoticeRow({ notice, last }: { notice: Notice; last: boolean }) {
                     className="serif"
                     style={{
                         fontSize: 28,
-                        color: 'var(--color-metal-1)',
+                        color: 'var(--dashboard-accent)',
                         lineHeight: 1,
                         fontWeight: 400,
                     }}
@@ -544,7 +462,7 @@ function NoticeRow({ notice, last }: { notice: Notice; last: boolean }) {
                 </div>
                 <div
                     className="tracking-luxe"
-                    style={{ fontSize: 8, color: 'var(--color-bone-muted)', marginTop: 4 }}
+                    style={{ fontSize: 10, color: 'var(--color-bone-dim)', marginTop: 4 }}
                 >
                     {d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
                 </div>
@@ -576,10 +494,10 @@ function NoticeRow({ notice, last }: { notice: Notice; last: boolean }) {
                 >
                     {notice.content}
                 </p>
-                <div style={{ display: 'flex', gap: 14, marginTop: 10, alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10, alignItems: 'center' }}>
                     <span
                         className="tracking-luxe"
-                        style={{ fontSize: 9, color: 'var(--color-bone-muted)' }}
+                        style={{ fontSize: 10, color: 'var(--color-bone-dim)' }}
                     >
                         {notice.author?.name?.split(' ').slice(0, 2).join(' ') || '—'}
                     </span>
@@ -588,21 +506,23 @@ function NoticeRow({ notice, last }: { notice: Notice; last: boolean }) {
                             width: 3,
                             height: 3,
                             borderRadius: '50%',
-                            background: 'var(--color-bone-muted)',
+                            background: 'var(--color-bone-dim)',
                         }}
                     />
                     <span
                         className="tracking-luxe"
-                        style={{ fontSize: 9, color: 'var(--color-bone-muted)' }}
+                        style={{ fontSize: 10, color: 'var(--color-bone-dim)' }}
                     >
                         {timeAgo(notice.createdAt)}
                     </span>
                 </div>
             </div>
 
-            <Tag tone={notice.targetType === 'ALL' ? 'gold' : 'purple'}>
-                {notice.targetType === 'ALL' ? 'Geral' : 'Direcionado'}
-            </Tag>
+            <div className="dashboard-target">
+                <Tag tone={notice.targetType === 'ALL' ? 'gold' : 'purple'}>
+                    {notice.targetType === 'ALL' ? 'Geral' : 'Direcionado'}
+                </Tag>
+            </div>
         </div>
     );
 }
@@ -613,8 +533,8 @@ function EventTile({ event, last }: { event: EventItem; last: boolean }) {
         <div
             style={{
                 display: 'grid',
-                gridTemplateColumns: '76px 1fr',
-                gap: 20,
+                gridTemplateColumns: 'var(--event-columns)',
+                gap: 'var(--row-gap)',
                 padding: '20px 0',
                 borderBottom: last ? 'none' : '1px solid var(--color-line)',
                 alignItems: 'start',
@@ -629,7 +549,7 @@ function EventTile({ event, last }: { event: EventItem; last: boolean }) {
                     background: 'color-mix(in srgb, var(--color-metal-1) 6%, transparent)',
                 }}
             >
-                <div className="tracking-luxe" style={{ fontSize: 8, color: 'var(--color-metal-1)' }}>
+                <div className="tracking-luxe" style={{ fontSize: 10, color: 'var(--dashboard-accent)' }}>
                     {d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
                 </div>
                 <div
@@ -679,7 +599,7 @@ function EventTile({ event, last }: { event: EventItem; last: boolean }) {
                 <p
                     style={{
                         fontSize: 12,
-                        color: 'var(--color-bone-muted)',
+                        color: 'var(--color-bone-dim)',
                         lineHeight: 1.55,
                         display: '-webkit-box',
                         WebkitLineClamp: 2,
@@ -694,16 +614,16 @@ function EventTile({ event, last }: { event: EventItem; last: boolean }) {
     );
 }
 
-function DistributionCard({ stats }: { stats: DashboardStats }) {
+function DistributionCard({ stats }: { stats: UserCounts }) {
     const rows = [
         { label: 'Residentes', value: stats.residents, color: 'var(--color-purple)' },
-        { label: 'Equipe', value: stats.employees, color: 'var(--color-metal-1)' },
+        { label: 'Equipe', value: stats.employees, color: 'var(--dashboard-accent)' },
         { label: 'Administração', value: stats.adminUsers, color: 'var(--color-purple-bright)' },
     ];
     const max = Math.max(...rows.map((r) => r.value), 1);
 
     return (
-        <div className="luxe-card" style={{ padding: 40 }}>
+        <>
             <SectionHeader inset eyebrow="Perfis" title="Por categoria" />
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
@@ -719,7 +639,7 @@ function DistributionCard({ stats }: { stats: DashboardStats }) {
                         >
                             <span
                                 className="tracking-luxe"
-                                style={{ fontSize: 9, color: 'var(--color-bone-dim)' }}
+                                style={{ fontSize: 10, color: 'var(--color-bone-dim)' }}
                             >
                                 {r.label}
                             </span>
@@ -761,62 +681,10 @@ function DistributionCard({ stats }: { stats: DashboardStats }) {
                 className="serif-it brand-mark"
                 style={{ fontSize: 14, color: 'var(--color-bone-dim)', lineHeight: 1.5 }}
             >
-                “Em uma residência refinada, cada vínculo conta — e cada detalhe é registrado.”
+                {countText(stats.totalUsers, 'conta cadastrada', 'contas cadastradas')}{' '}
+                {countText(stats.activeUsers, 'conta ativa', 'contas ativas')}
             </div>
-        </div>
-    );
-}
-
-function ModuleStatusCard() {
-    const mods = [
-        { label: 'Residentes', status: 'ok' as const, note: 'Operacional' },
-        { label: 'Unidades', status: 'ok' as const, note: 'Operacional' },
-        { label: 'Comunicados', status: 'ok' as const, note: 'Operacional' },
-        { label: 'Programação', status: 'ok' as const, note: 'Operacional' },
-        { label: 'Deliberações', status: 'soon' as const, note: 'Em desenvolvimento' },
-        { label: 'Áreas Comuns', status: 'soon' as const, note: 'Em desenvolvimento' },
-    ];
-
-    return (
-        <div className="luxe-card" style={{ padding: 40 }}>
-            <SectionHeader inset eyebrow="Módulos" title="Status do painel" />
-
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {mods.map((m, i) => (
-                    <div
-                        key={m.label}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '14px 0',
-                            borderBottom: i === mods.length - 1 ? 'none' : '1px solid var(--color-line)',
-                        }}
-                    >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                            <span
-                                className="status-dot"
-                                style={{
-                                    background: m.status === 'ok' ? 'var(--color-ok)' : 'var(--color-metal-3)',
-                                }}
-                            />
-                            <span style={{ fontSize: 14, color: 'var(--color-bone)', fontWeight: 400 }}>
-                                {m.label}
-                            </span>
-                        </div>
-                        <span
-                            className="tracking-luxe"
-                            style={{
-                                fontSize: 9,
-                                color: m.status === 'ok' ? 'var(--color-ok)' : 'var(--color-bone-muted)',
-                            }}
-                        >
-                            {m.note}
-                        </span>
-                    </div>
-                ))}
-            </div>
-        </div>
+        </>
     );
 }
 
@@ -827,8 +695,8 @@ function NoticeSkeleton() {
                 padding: '20px 0',
                 borderBottom: '1px solid var(--color-line)',
                 display: 'grid',
-                gridTemplateColumns: '64px 1fr auto',
-                gap: 20,
+                gridTemplateColumns: 'var(--notice-columns)',
+                gap: 'var(--row-gap)',
             }}
         >
             <div style={{ height: 36, background: 'var(--color-ink-2)' }} />
@@ -836,7 +704,7 @@ function NoticeSkeleton() {
                 <div style={{ height: 16, width: '70%', background: 'var(--color-ink-2)', marginBottom: 8 }} />
                 <div style={{ height: 12, width: '100%', background: 'var(--color-ink-2)' }} />
             </div>
-            <div style={{ width: 60, height: 18, background: 'var(--color-ink-2)' }} />
+            <div className="dashboard-target" style={{ width: 60, height: 18, background: 'var(--color-ink-2)' }} />
         </div>
     );
 }
@@ -848,7 +716,7 @@ function EventSkeleton() {
                 padding: '20px 0',
                 borderBottom: '1px solid var(--color-line)',
                 display: 'grid',
-                gridTemplateColumns: '76px 1fr',
+                gridTemplateColumns: 'var(--event-columns)',
                 gap: 20,
             }}
         >
@@ -864,10 +732,11 @@ function EventSkeleton() {
 function EmptyState({ icon, text }: { icon: React.ReactNode; text: string }) {
     return (
         <div
+            role="status"
             style={{
                 padding: '40px 0',
                 textAlign: 'center',
-                color: 'var(--color-bone-muted)',
+                color: 'var(--color-bone-dim)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -881,3 +750,53 @@ function EmptyState({ icon, text }: { icon: React.ReactNode; text: string }) {
         </div>
     );
 }
+
+const dashboardStyles = `
+.dashboard {
+    --hero-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    --pair-columns: repeat(2, minmax(0, 1fr));
+    --stats-columns: repeat(4, minmax(0, 1fr));
+    --list-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    --notice-columns: 64px minmax(0, 1fr) auto;
+    --event-columns: 76px minmax(0, 1fr);
+    --row-gap: 20px;
+    --dashboard-accent: color-mix(in srgb, var(--color-metal-1) 50%, var(--color-bone));
+    overflow-wrap: anywhere;
+}
+.dashboard .dashboard-list { padding: clamp(16px, 3vw, 40px); }
+.dashboard .dashboard-list > div:first-child { flex-wrap: wrap; }
+.dashboard .dashboard-target .tag { color: var(--color-bone) !important; }
+.dashboard .tracking-luxe { --color-metal-1: var(--dashboard-accent); }
+.dashboard a { white-space: normal; min-height: 44px; }
+.dashboard a:focus-visible { outline: 2px solid var(--color-bone); outline-offset: 3px; }
+.dashboard .btn-gold { color: #181020; }
+.dashboard .btn-ghost:hover { color: var(--color-bone); }
+
+@media (max-width: 1080px) {
+    .dashboard {
+        --hero-columns: minmax(0, 1fr);
+        --list-columns: minmax(0, 1fr);
+        --stats-columns: var(--pair-columns);
+    }
+}
+@media (max-width: 800px) {
+    .dashboard > header { padding-inline: 16px !important; }
+    .dashboard > header > div:last-child > div:nth-child(-n+2) { display: none; }
+    .dashboard > header + div { padding: 24px 16px 48px !important; }
+    .dashboard { --notice-columns: 36px minmax(0, 1fr); --event-columns: 62px minmax(0, 1fr); --row-gap: 12px; }
+    .dashboard .dashboard-target { grid-column: 2; }
+}
+@media (max-width: 600px) {
+    .dashboard { --pair-columns: minmax(0, 1fr); }
+    .dashboard > header { padding-inline: 8px !important; }
+    .dashboard > header > div:last-child { gap: 4px !important; }
+    .dashboard > header > div:last-child > div:last-child > button > div:nth-child(2),
+    .dashboard > header > div:last-child > div:last-child > button > svg,
+    .dashboard > header > div:first-child .tracking-luxe,
+    .dashboard > header .deco-mark { display: none; }
+    .dashboard > header h1 { font-size: 20px !important; }
+    .dashboard a { padding-inline: 10px; letter-spacing: .08em; }
+    .dashboard .dashboard-list h3 { font-size: 20px !important; }
+    .dashboard h3 { font-size: 24px !important; }
+}
+`;

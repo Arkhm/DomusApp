@@ -3,6 +3,7 @@ import { HttpError } from '../lib/httpError';
 import { incidentRepository } from '../repositories/incidentRepository';
 import { userRepository } from '../repositories/userRepository';
 import { CreateIncidentInput, IncidentFilters, UpdateIncidentInput } from '../schemas/incidentSchema';
+import { pushService } from './pushService';
 
 type Actor = { id: string; role: string; isSyndic?: boolean };
 
@@ -41,6 +42,14 @@ export const incidentService = {
       respondedAt: data.response !== undefined ? new Date() : undefined,
     });
     if (!updated) throw new HttpError(400, 'Ocorrência encerrada não pode ser alterada.');
+    // shortcut: respostas concorrentes iguais podem repetir o push; detectar a mudança na transação se a entrega precisar ser única.
+    if (data.response?.trim() && updated.response !== incident.response) {
+      void pushService.notifyUsers([updated.author.id], {
+        title: 'Sua ocorrência foi respondida',
+        body: updated.title,
+        data: { type: 'INCIDENT', sourceId: updated.id },
+      });
+    }
     return updated;
   },
 };

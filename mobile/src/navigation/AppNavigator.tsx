@@ -1,7 +1,7 @@
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { NavigationContainer, type Theme } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,11 +17,14 @@ import { VotingsScreen } from '../screens/VotingsScreen';
 import { InvoicesScreen } from '../screens/InvoicesScreen';
 import { InvoiceDetailScreen } from '../screens/InvoiceDetailScreen';
 import { VehiclesPetsScreen } from '../screens/VehiclesPetsScreen';
+import { SuppliersScreen } from '../screens/SuppliersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { useAuth } from '../contexts/AuthContext';
+import { usePushNotificationOpen } from '../hooks/usePushNotificationOpen';
 import { colors, fontFamily, layout, spacing, typography } from '../theme';
 import type { MainTabParamList, RootStackParamList } from '../types';
 
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -98,11 +101,18 @@ function BootSplash(): React.JSX.Element {
 
 export function AppNavigator(): React.JSX.Element {
   const { user, isRestoring } = useAuth();
+  const [isNavigationReady, setIsNavigationReady] = useState(false);
+
+  usePushNotificationOpen(navigationRef, isNavigationReady);
 
   if (isRestoring) return <BootSplash />;
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navigationTheme}
+      onReady={() => setIsNavigationReady(true)}
+    >
       <Stack.Navigator screenOptions={{
         headerBackTitle: 'Voltar',
         headerTintColor: colors.textOnBrand,
@@ -122,6 +132,7 @@ export function AppNavigator(): React.JSX.Element {
             <Stack.Screen name="Votacoes" component={VotingsScreen} options={{ headerShown: false, title: 'Votações' }} />
             <Stack.Screen name="FaturaDetalhe" component={InvoiceDetailScreen} options={{ title: 'Fatura' }} />
             <Stack.Screen name="VeiculosPets" component={VehiclesPetsScreen} options={{ title: 'Veículos e pets' }} />
+            <Stack.Screen name="Fornecedores" component={SuppliersScreen} options={{ headerShown: false, title: 'Fornecedores' }} />
             <Stack.Screen name="Notificacoes" component={NotificationsScreen} options={{ title: 'Notificações' }} />
             <Stack.Screen
               name="EmBreve"

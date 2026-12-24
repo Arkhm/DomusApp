@@ -1,9 +1,11 @@
 import { Button, Input, StatusBanner } from '../components';
 import type { RootStackScreenProps } from '../types';
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -12,9 +14,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { colors, elevation, layout, radius, spacing, typography } from '../theme';
-import type { ApiFailure } from '../services/api';
+import { getApiBaseUrl, setApiBaseUrl, type ApiFailure } from '../services/api';
+import { normalizeServerUrl } from '../utils/serverUrl';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -44,8 +48,56 @@ export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>): Reac
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(NO_FIELD_ERRORS);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const [serverUrl, setServerUrl] = useState(getApiBaseUrl);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [serverInput, setServerInput] = useState(serverUrl);
+  const [serverInputError, setServerInputError] = useState<string | null>(null);
+  const [serverFeedback, setServerFeedback] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
+  const [serverAction, setServerAction] = useState<'test' | 'save' | 'reset' | null>(null);
+  const serverBusy = serverAction !== null;
+
+  function openServerSettings(): void {
+    setServerInput(serverUrl);
+    setServerInputError(null);
+    setServerFeedback(null);
+    setServerModalOpen(true);
+  }
+
+  async function handleServerAction(action: 'test' | 'save' | 'reset'): Promise<void> {
+    if (serverBusy || isAuthenticating) return;
+    const url = normalizeServerUrl(serverInput);
+    if (action !== 'reset' && !url) {
+      setServerInputError('Informe um endereço sem caminho, como 192.168.0.10:3333.');
+      return;
+    }
+
+    setServerFeedback(null);
+    setServerAction(action);
+    try {
+      if (action === 'test') {
+        // A sondagem usa o Axios sem os interceptadores de autenticação do app.
+        await axios.get(`${url}/api/status`, { timeout: 5000 });
+        setServerFeedback({ tone: 'info', message: 'Servidor encontrado' });
+      } else {
+        const savedUrl = await setApiBaseUrl(action === 'reset' ? null : url);
+        setServerUrl(savedUrl);
+        setFailure(null);
+        setServerModalOpen(false);
+      }
+    } catch {
+      setServerFeedback({
+        tone: 'error',
+        message: action === 'test'
+          ? `Não foi possível conectar a ${url}. Confira se o celular está no mesmo Wi-Fi do computador.`
+          : 'Não foi possível salvar o endereço. Feche e abra o aplicativo e tente novamente.',
+      });
+    } finally {
+      setServerAction(null);
+    }
+  }
 
   async function handleSubmit(): Promise<void> {
+    if (serverModalOpen || isAuthenticating) return;
     const errors: FieldErrors = {
       email: validateEmail(email),
       password: validatePassword(password),
@@ -163,12 +215,64 @@ export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>): Reac
             >
               <Text style={styles.forgotLabel}>Esqueci minha senha</Text>
             </Pressable>
+
+            <View>
+              <Pressable
+                onPress={openServerSettings}
+                disabled={isAuthenticating}
+                accessibilityRole="button"
+                accessibilityLabel="Configurar servidor"
+                accessibilityState={{ disabled: isAuthenticating }}
+                style={({ pressed }) => [styles.forgotLink, styles.serverLink, pressed && styles.serverLinkPressed]}
+              >
+                <Ionicons name="server-outline" size={spacing.lg} color={colors.brand} />
+                <Text style={styles.serverLabel}>Configurar servidor</Text>
+              </Pressable>
+              <Text style={[styles.cardSubtitle, styles.serverAddress]}>{serverUrl}</Text>
+            </View>
           </View>
 
           <Text style={styles.footNote}>
             O acesso do morador é criado pela administração no painel web. Não há autocadastro.
           </Text>
         </ScrollView>
+
+        <Modal
+          visible={serverModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => { if (!serverBusy) setServerModalOpen(false); }}
+        >
+          <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
+              <View style={[styles.card, styles.serverCard, elevation.raised]} accessibilityViewIsModal>
+                <Text style={styles.cardTitle} accessibilityRole="header">Configurar servidor</Text>
+                <Input
+                  label="Endereço do servidor"
+                  placeholder="192.168.0.10:3333"
+                  value={serverInput}
+                  onChangeText={(value) => {
+                    setServerInput(value);
+                    setServerInputError(null);
+                    setServerFeedback(null);
+                  }}
+                  error={serverInputError}
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  editable={!serverBusy}
+                />
+                {serverFeedback ? <StatusBanner tone={serverFeedback.tone} title={serverFeedback.message} /> : null}
+                <View style={styles.serverActions}>
+                  <Button label="Testar conexão" variant="secondary" onPress={() => void handleServerAction('test')} disabled={serverBusy} isLoading={serverAction === 'test'} />
+                  <Button label="Salvar" onPress={() => void handleServerAction('save')} disabled={serverBusy} isLoading={serverAction === 'save'} />
+                  <Button label="Restaurar padrão" variant="ghost" onPress={() => void handleServerAction('reset')} disabled={serverBusy} isLoading={serverAction === 'reset'} />
+                  <Button label="Cancelar" variant="ghost" onPress={() => setServerModalOpen(false)} disabled={serverBusy} />
+                </View>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
 
 
       </KeyboardAvoidingView>
@@ -249,6 +353,37 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.brand,
     textDecorationLine: 'underline',
+  },
+  serverLink: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  serverLinkPressed: {
+    opacity: 0.7,
+  },
+  serverLabel: {
+    ...typography.label,
+    color: colors.brand,
+  },
+  serverAddress: {
+    textAlign: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+  },
+  modalContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: layout.screenPadding,
+  },
+  serverCard: {
+    width: '100%',
+    maxWidth: 440,
+  },
+  serverActions: {
+    gap: spacing.sm,
   },
   footNote: {
     ...typography.caption,

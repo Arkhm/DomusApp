@@ -3,6 +3,7 @@ import { reservationRepository } from '../repositories/reservationRepository';
 import { createReservationSchema, rejectReservationSchema, reservationQuerySchema, ReservationInput, ReservationQuery } from '../schemas/reservationSchema';
 import { hasPanelAccess } from '../lib/access';
 import { HttpError } from '../lib/httpError';
+import { pushService } from './pushService';
 
 type Actor = { id: string; role: string; isSyndic?: boolean };
 export const reservationClock = { now: () => new Date() };
@@ -55,7 +56,7 @@ export const reservationService = {
     else requireApprover(user);
     const { reason } = rejectReservationSchema.parse(input);
     const initial = await findReservation(id);
-    return commonAreaRepository.withLockedArea(initial.commonArea.id, async tx => {
+    const updated = await commonAreaRepository.withLockedArea(initial.commonArea.id, async tx => {
       const reservation = await reservationRepository.findById(id, tx);
       if (!reservation) throw new HttpError(404, 'Reserva não encontrada.');
       if (action === 'cancel' && reservation.user.id !== user.id) throw new HttpError(403, 'Apenas o dono pode cancelar a reserva.');
@@ -72,5 +73,14 @@ export const reservationService = {
         ...(action === 'reject' ? { rejectionReason: reason ?? null } : {}),
       }, tx);
     });
+    if (updated.status === 'APPROVED' || updated.status === 'REJECTED') {
+      const [, month, day] = initial.date.toISOString().slice(0, 10).split('-');
+      void pushService.notifyUsers([initial.user.id], {
+        title: updated.status === 'APPROVED' ? 'Reserva aprovada' : 'Reserva rejeitada',
+        body: `${initial.commonArea.name} — ${day}/${month}`,
+        data: { type: 'RESERVATION', sourceId: id },
+      });
+    }
+    return updated;
   },
 };

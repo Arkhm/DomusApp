@@ -2067,6 +2067,105 @@ paths:
           $ref: "#/components/responses/404"
         "500":
           $ref: "#/components/responses/500"
+  /suppliers:
+    get:
+      tags: [suppliers]
+      summary: Listar fornecedores
+      description: ADMIN, FUNCIONARIO e síndico veem todos os fornecedores. Os demais veem apenas os ativos.
+      responses:
+        "200":
+          description: Fornecedores ordenados por categoria e nome.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Supplier"
+        "401":
+          $ref: "#/components/responses/401"
+        "500":
+          $ref: "#/components/responses/500"
+    post:
+      tags: [suppliers]
+      summary: Criar fornecedor
+      description: "Perfis permitidos: ADMIN e FUNCIONARIO."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierCreate"
+      responses:
+        "201":
+          description: Fornecedor criado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "500":
+          $ref: "#/components/responses/500"
+  /suppliers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [suppliers]
+      summary: Editar fornecedor
+      description: "Perfis permitidos: ADMIN e FUNCIONARIO. Informe pelo menos um campo."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierUpdate"
+      responses:
+        "200":
+          description: Fornecedor atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "500":
+          $ref: "#/components/responses/500"
+    delete:
+      tags: [suppliers]
+      summary: Remover fornecedor
+      description: "Perfis permitidos: ADMIN e FUNCIONARIO."
+      responses:
+        "200":
+          description: Fornecedor removido.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "500":
+          $ref: "#/components/responses/500"
   /reservations:
     get:
       tags:
@@ -2408,6 +2507,52 @@ paths:
           $ref: '#/components/responses/401'
         '503':
           description: Não foi possível validar a sessão.
+        '500':
+          $ref: '#/components/responses/500'
+  /notifications/push-token:
+    post:
+      tags: [notifications]
+      summary: Registrar o dispositivo para notificações push
+      description: Reatribui o token do dispositivo à conta autenticada quando ela muda.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PushTokenInput'
+                - type: object
+                  required: [platform]
+                  properties:
+                    platform:
+                      type: string
+                      enum: [android, ios]
+      responses:
+        '204':
+          description: Dispositivo registrado.
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '500':
+          $ref: '#/components/responses/500'
+    delete:
+      tags: [notifications]
+      summary: Remover o dispositivo das notificações da conta
+      description: Remove o token apenas se ele pertencer à conta autenticada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenInput'
+      responses:
+        '204':
+          description: Operação concluída, inclusive se o token não pertence à conta ou já foi removido.
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
         '500':
           $ref: '#/components/responses/500'
   /notifications/{type}/{id}/read:
@@ -3120,6 +3265,14 @@ components:
               type: string
               nullable: true
               description: Nome de quem votou; null se o usuário foi removido.
+    PushTokenInput:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 255
+          pattern: '^Expo(nent)?PushToken\[[^\]]+\]$'
     Notification:
       type: object
       required: [id, type, sourceId, title, description, createdAt, isRead]
@@ -3889,6 +4042,52 @@ components:
           type: string
           format: date-time
         updatedAt: *a3
+    SupplierCreate:
+      type: object
+      required: [name, category, phone]
+      properties: &supplierProperties
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        category:
+          type: string
+          minLength: 2
+          maxLength: 60
+        phone:
+          type: string
+          minLength: 8
+          maxLength: 20
+          pattern: '^[0-9 ()+\-]{8,20}$'
+        email:
+          type: string
+          format: email
+          nullable: true
+        notes:
+          type: string
+          maxLength: 500
+          nullable: true
+        isActive:
+          type: boolean
+    SupplierUpdate:
+      type: object
+      minProperties: 1
+      properties: *supplierProperties
+    Supplier:
+      allOf:
+        - $ref: "#/components/schemas/SupplierCreate"
+        - type: object
+          required: [id, email, notes, isActive, createdAt, updatedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
     ReservationCreate:
       type: object
       required:

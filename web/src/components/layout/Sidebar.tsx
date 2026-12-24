@@ -11,6 +11,7 @@ import {
     CalendarDays,
     Vote,
     TreePalm,
+    Wrench,
     CalendarCheck,
     MessageSquare,
     ChartColumn,
@@ -21,10 +22,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import Monogram from '../luxury/Monogram';
 import { getInitials, roleLabel } from '../luxury/formatters';
-import { hasPanelAccess } from '../../lib/access';
-
-// Gestão operacional: só ADMIN e FUNCIONARIO (a síndica não administra vagas, veículos e pets).
-const STAFF_ONLY = new Set(['/vagas', '/veiculos', '/pets']);
+import { canAccessPanelPath } from '../../lib/access';
 
 const navItems = [
     { to: '/relatorios', label: 'Relatórios', icon: ChartColumn },
@@ -38,6 +36,7 @@ const navItems = [
     { to: '/eventos', label: 'Programação', icon: CalendarDays },
     { to: '/votacoes', label: 'Votações', icon: Vote },
     { to: '/areas-comuns', label: 'Áreas comuns', icon: TreePalm },
+    { to: '/fornecedores', label: 'Fornecedores', icon: Wrench },
     { to: '/reservas', label: 'Reservas', icon: CalendarCheck },
     { to: '/ocorrencias', label: 'Ocorrências', icon: MessageSquare },
     { to: '/cobrancas', label: 'Cobranças', icon: Receipt },
@@ -123,9 +122,7 @@ export default function Sidebar() {
                     gap: 2,
                 }}
             >
-                {navItems.filter(item => !STAFF_ONLY.has(item.to) || user?.role === 'ADMIN' || user?.role === 'FUNCIONARIO').map((item) => {
-                    if (item.to === '/relatorios' && !hasPanelAccess(user)) return null;
-                    if (['/usuarios', '/unidades'].includes(item.to) && user?.role !== 'ADMIN' && user?.role !== 'FUNCIONARIO') return null;
+                {navItems.filter((item) => canAccessPanelPath(user, item.to)).map((item) => {
                     const Icon = item.icon;
                     return (
                         <NavLink

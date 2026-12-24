@@ -7,6 +7,10 @@ export function validateAuthSecrets() {
   if (!accessSecret || !refreshSecret || accessSecret === refreshSecret) {
     throw new Error('JWT_SECRET e JWT_REFRESH_SECRET devem estar definidos e ser diferentes.');
   }
+  if (process.env.NODE_ENV === 'production' &&
+      (accessSecret.trim().length < 32 || refreshSecret.trim().length < 32)) {
+    throw new Error('JWT_SECRET e JWT_REFRESH_SECRET devem ter pelo menos 32 caracteres em produção.');
+  }
   return { accessSecret, refreshSecret };
 }
 const issuer = 'domusapp';

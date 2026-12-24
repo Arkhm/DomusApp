@@ -13,7 +13,7 @@ export function validateReservation(input: ReservationInput, now = Date.now()): 
   const day = new Date(`${input.date}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !Number.isFinite(day.getTime()) ||
       day.toISOString().slice(0, 10) !== input.date) {
-    return 'Informe uma data válida no formato YYYY-MM-DD.';
+    return 'Informe uma data válida no formato DD/MM/AAAA.';
   }
   if (!TIME_PATTERN.test(input.startTime) || !TIME_PATTERN.test(input.endTime)) {
     return 'Informe os horários no formato HH:mm, de 00:00 a 23:59.';

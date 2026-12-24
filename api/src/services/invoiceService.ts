@@ -8,6 +8,7 @@ import { prisma } from '../lib/prisma';
 import { mercadoPagoService } from './mercadoPagoService';
 import { buildPixPayload } from './mercadoPagoService';
 import { paymentService } from './paymentService';
+import { pushService } from './pushService';
 import { PaymentActor, PaymentError, canManageInvoices, hash, idempotencyKey, money, paymentConfig,
   publicInvoice, requiredText, stableJson, validDate } from '../lib/paymentDomain';
 
@@ -84,8 +85,16 @@ export const invoiceService = {
       });
     }
     try {
-      return await paymentRepository.createOperation({ keyHash, requestHash, actorId: actor.id, kind,
+      const created = await paymentRepository.createOperation({ keyHash, requestHash, actorId: actor.id, kind,
         invoices: { create: invoices } });
+      for (const createdInvoice of created.invoices) {
+        void pushService.notifyUsers([createdInvoice.userId], {
+          title: 'Nova cobrança disponível',
+          body: createdInvoice.description,
+          data: { type: 'INVOICE', sourceId: createdInvoice.id },
+        });
+      }
+      return created;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const duplicate = await paymentRepository.findOperation(keyHash);

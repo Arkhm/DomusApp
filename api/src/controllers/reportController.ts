@@ -14,6 +14,7 @@ function handle(report: Report) {
   };
 }
 export const reportController = {
+  userCounts: handle('userCounts'),
   occupancy: handle('occupancy'),
   chargesSummary: handle('chargesSummary'),
   incidents: handle('incidents'),

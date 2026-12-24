@@ -53,6 +53,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
     command: npm run dev
     depends_on:
       db:

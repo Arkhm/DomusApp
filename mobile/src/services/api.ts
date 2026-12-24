@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 import Constants from 'expo-constants';
 import { secureStorage, STORAGE_KEYS } from './secureStorage';
+import { normalizeServerUrl } from '../utils/serverUrl';
 
 /** Lê `extra.apiUrl` definido em `app.config.ts`. */
 function resolveBaseUrl(): string {
@@ -14,6 +15,39 @@ export const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
   headers: { 'Content-Type': 'application/json' },
+});
+
+export function getApiBaseUrl(): string {
+  return api.defaults.baseURL ?? API_BASE_URL;
+}
+
+// A configuração fica no login para que os tokens da sessão não sigam para outro servidor.
+export async function setApiBaseUrl(url: string | null): Promise<string> {
+  const normalized = url === null ? API_BASE_URL : normalizeServerUrl(url);
+  if (!normalized) throw new Error('Endereço de servidor inválido.');
+
+  await apiUrlReady;
+  await refreshPromise?.catch(() => undefined);
+  const [token, refreshToken] = await Promise.all([
+    secureStorage.get(STORAGE_KEYS.token, { strict: true }),
+    secureStorage.get(STORAGE_KEYS.refreshToken, { strict: true }),
+  ]);
+  if (token || refreshToken) {
+    throw new Error('Encerre a sessão no servidor atual antes de trocar o endereço.');
+  }
+
+  if (url === null) {
+    await secureStorage.remove(STORAGE_KEYS.apiUrl, { strict: true });
+  } else {
+    await secureStorage.set(STORAGE_KEYS.apiUrl, normalized, { strict: true });
+  }
+  api.defaults.baseURL = normalized;
+  return normalized;
+}
+
+export const apiUrlReady = secureStorage.get(STORAGE_KEYS.apiUrl).then((saved) => {
+  const normalized = normalizeServerUrl(saved ?? '');
+  if (normalized) api.defaults.baseURL = normalized;
 });
 
 // Anexa o JWT em toda requisição autenticada.

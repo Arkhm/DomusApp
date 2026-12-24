@@ -4,6 +4,7 @@ import { UpdateActor, requireEditor, isSyndic, hasPanelAccess } from '../lib/acc
 import { noticeRepository } from '../repositories/noticeRepository';
 import { userRepository } from '../repositories/userRepository';
 import { HttpError } from '../lib/httpError';
+import { pushService } from './pushService';
 
 const VALID_STATUS = new Set(['DRAFT', 'PUBLISHED']);
 const VALID_PRIORITY = new Set(['NORMAL', 'URGENT']);
@@ -23,7 +24,12 @@ export const noticeService = {
     if (data.targetType !== undefined || data.targetUnitId !== undefined) {
       data.targetUnitId = targetType === 'ALL' ? null : targetUnitId;
     }
-    return noticeRepository.update(id, data);
+    const updated = await noticeRepository.update(id, data);
+    // shortcut: publicações concorrentes podem repetir o push; mover a detecção para a transação se a entrega precisar ser única.
+    if (record.status !== 'PUBLISHED' && data.status === 'PUBLISHED' && updated.status === 'PUBLISHED') {
+      void pushService.notifyNotice(updated);
+    }
+    return updated;
   },
 
   async create(data: {
@@ -53,7 +59,9 @@ export const noticeService = {
     if (!data.status) data.status = 'PUBLISHED';
     if (!data.priority) data.priority = 'NORMAL';
 
-    return await noticeRepository.create(data);
+    const notice = await noticeRepository.create(data);
+    if (notice.status === 'PUBLISHED') void pushService.notifyNotice(notice);
+    return notice;
   },
 
   async listForUser(userId: string, _role: string) {

@@ -8,6 +8,10 @@ export type ChargeRow = { month: string; status: 'PAID' | 'PENDING' | 'OVERDUE';
 export type ReservationRow = { areaId: string; areaName: string; status: ReservationStatus; count: bigint };
 
 export const reportRepository = {
+  userCounts() {
+    return prisma.user.groupBy({ by: ['role', 'status'], _count: { _all: true } });
+  },
+
   occupancy() {
     return prisma.$queryRaw<OccupancyRow[]>`
       SELECT COALESCE(NULLIF(TRIM(u.block), ''), 'Sem bloco') AS block, COUNT(*) AS total,
